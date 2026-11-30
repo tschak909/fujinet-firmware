@@ -50,6 +50,9 @@
 # elif defined(PINMAP_FUJIVERSAL_TRS80M1)
 #  include "rs232/trs80m1Fuji.h"
     using PlatformFuji = trs80m1Fuji;
+# elif defined(PINMAP_FUJIVERSAL_OSIC1P)
+#  include "rs232/osic1pFuji.h"
+    using PlatformFuji = osic1pFuji;
 # else
     using PlatformFuji = rs232Fuji;
 # endif
