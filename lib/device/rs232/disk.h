@@ -8,6 +8,7 @@
 #include "disk/AltairDSK.h"
 #include "disk/IMDDisk.h"
 #include "disk/JV1Disk.h"
+#include "disk/OSIDisk.h"
 #include "disk/RawDisk.h"
 
 #include <ctime>
@@ -23,6 +24,7 @@ public:
     using Formats = MediaFormats<MEDIATYPE_UNKNOWN,
                                  MediaFormat<IMDDisk, MEDIATYPE_IMD>,
                                  MediaFormat<JV1Disk, MEDIATYPE_JV1>,
+                                 MediaFormat<OSIDisk, MEDIATYPE_OSI>,
                                  MediaFormat<AltairDSK, MEDIATYPE_UNKNOWN>,
                                  MediaFormat<RawDisk, MEDIATYPE_IMG>>;
 

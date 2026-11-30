@@ -12,6 +12,7 @@ enum mediatype_t : uint8_t
     MEDIATYPE_IMD,
     MEDIATYPE_ALTAIR,
     MEDIATYPE_JV1,
+    MEDIATYPE_OSI,
     MEDIATYPE_COUNT
 };
 
