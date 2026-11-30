@@ -1,0 +1,43 @@
+; CONFIG boots from slot 1, shows hosts and drives, takes OS-65D from the SD host into
+; slot 1, mounts it, and boots it.
+; mount 0 client:autorun.65d
+; timeout 240
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+wait "HOST SLOTS" 120
+sleep 1
+must "1 SD"
+type P
+wait "DRIVE SLOTS" 20
+must "1 R/O"
+sleep 1
+type P
+wait "HOST SLOTS" 20
+sleep 1
+type \r
+wait "FUJINET SD CARD" 20
+sleep 1
+type D
+sleep 1
+type \r
+wait "OS65D33.65D" 20
+sleep 1
+type \r
+wait "RET R/O W R/W" 20
+sleep 1
+type \r
+wait "ESC BACK TO THE HOSTS" 20
+sleep 1
+key ESC 0.3
+wait "HOST SLOTS" 20
+sleep 1
+type P
+wait "DRIVE SLOTS" 20
+sleep 1
+must "1 R/O OS65D33.65D"
+key ESC 0.3
+wait "OS-65D V3.3" 120
+wait "A*" 60
+dump
+pass

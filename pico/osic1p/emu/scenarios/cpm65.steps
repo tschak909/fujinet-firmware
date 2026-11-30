@@ -1,0 +1,15 @@
+; mount 0 disk:cpm65a.65d rw
+; mount 1 disk:cpm65b.65d rw
+; timeout 180
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+wait "A>" 60
+type DIR\r
+wait "SUBMIT" 60
+type B:\r
+wait "B>" 30
+type DIR\r
+sleep 10
+dump
+pass

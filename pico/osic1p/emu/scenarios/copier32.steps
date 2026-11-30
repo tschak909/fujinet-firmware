@@ -1,0 +1,22 @@
+; mount 0 disk:os65d32.65d rw
+; mount 1 disk:blank.65d rw
+; timeout 600
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+wait "Selection?" 30
+type 1\r
+wait "/B/C/D) ?" 10
+type A\r
+sleep 3
+dump
+type B\r
+sleep 3
+dump
+type 39\r
+sleep 3
+dump
+type Y\r
+sleep 120
+dump
+pass

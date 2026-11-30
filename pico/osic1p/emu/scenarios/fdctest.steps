@@ -1,0 +1,9 @@
+; mount 0 client:fdctest.65d
+; mount 1 client:pattern.65d rw
+; timeout 300
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+wait "FDCTEST PASS" 120
+dump
+pass

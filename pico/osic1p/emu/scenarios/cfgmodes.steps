@@ -1,0 +1,127 @@
+; CONFIG's card screen: each layout and color, kept with RET, undone with ESC or by waiting,
+; and still there after CONFIG starts over and after a soft reset (the card keeps the choice).
+; mount 0 client:autorun.65d
+; timeout 600
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+wait "P DRIVES C WIFI K CARD" 120
+sleep 0.3
+d800 00
+sleep 1
+type K
+wait "ON TILL RESET ESC" 20
+sleep 1
+; 48x12 kept
+type 5
+sleep 1
+type \r
+wait "ESC OR WAIT: UNDO" 20
+sleep 0.3
+must "48X12"
+d800 01
+sleep 1
+type \r
+wait "ON TILL RESET ESC" 20
+sleep 0.3
+must "48X12"
+sleep 1
+key ESC 0.3
+wait "P DRIVES C WIFI K CARD" 20
+sleep 0.3
+must "2 FUJINET.ONLINE"
+sleep 1
+type K
+wait "ON TILL RESET ESC" 20
+sleep 1
+; 32x28 undone with ESC
+type 5
+sleep 1
+type \r
+wait "ESC OR WAIT: UNDO" 20
+sleep 0.3
+must "32X28"
+sleep 1
+key ESC 0.3
+wait "ON TILL RESET ESC" 20
+sleep 0.3
+d800 01
+must "48X12"
+sleep 1
+; 32x28 undone by waiting
+type \r
+wait "ESC OR WAIT: UNDO" 20
+wait "ON TILL RESET ESC" 30
+sleep 0.3
+d800 01
+must "48X12"
+sleep 1
+; 32x28 kept
+type \r
+wait "ESC OR WAIT: UNDO" 20
+sleep 1
+type \r
+wait "ON TILL RESET ESC" 20
+sleep 0.3
+d800 00
+must "32X28"
+sleep 1
+; 24x24 kept
+type \r
+wait "ESC OR WAIT: UNDO" 20
+sleep 0.3
+must "24X24"
+sleep 1
+type \r
+wait "ON TILL RESET ESC" 20
+sleep 0.3
+d800 00
+must "24X24"
+sleep 1
+; color on, then 48x12 with color
+type 6
+sleep 1
+type \r
+wait "ESC OR WAIT: UNDO" 20
+sleep 0.3
+d800 02
+sleep 1
+type \r
+wait "ON TILL RESET ESC" 20
+sleep 0.3
+must "COLOR BOARD"
+sleep 1
+type 5
+sleep 1
+type \r
+wait "ESC OR WAIT: UNDO" 20
+sleep 1
+type \r
+wait "ON TILL RESET ESC" 20
+sleep 0.3
+d800 03
+sleep 1
+key ESC 0.3
+wait "P DRIVES C WIFI K CARD" 20
+sleep 0.3
+must "2 FUJINET.ONLINE"
+dump
+; the choice survives CONFIG starting over: ESC boots slot 1, which is CONFIG's own disk
+key ESC 0.3
+wait "LOADING" 30
+wait "P DRIVES C WIFI K CARD" 120
+sleep 0.3
+d800 03
+must "2 FUJINET.ONLINE"
+; and a soft reset: the card keeps the choice, the RAM does not
+reset
+sleep 3
+wait "D/C/W/M" 20
+sleep 2
+type D
+wait "P DRIVES C WIFI K CARD" 120
+sleep 0.3
+d800 03
+must "2 FUJINET.ONLINE"
+dump
+pass

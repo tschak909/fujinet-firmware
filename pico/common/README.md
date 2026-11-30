@@ -16,12 +16,12 @@ carts' CMake builds.
   [atari-5200/](../atari-5200/), [atari-7800/](../atari-7800/), [atari-2600/](../atari-2600/firmware/) and
   [template/](../template/) list all of it among their `fujicart_firmware()` sources, through
   `FUJI_COMMON`, and each names its `USB_PRODUCT` there.
-- The I/O cards, [s100/](../s100/) and [trs80m1/](../trs80m1/), take the codec and the USB device,
+- The I/O cards, [s100/](../s100/), [trs80m1/](../trs80m1/) and [osic1p/](../osic1p/), take the codec and the USB device,
   and in place of `fujibus_usb.c` build `src/fuji_iolink.c` (one link shared by the host's frames
   from the pipe in `include/fuji_pipe.h`, the disks, the printer and the modem) and
   `src/fuji_tcache.c` (whole tracks of the FujiNet disk slots), each sized by the cart's
-  `fuji_tcache_cfg.h` and `fuji_tcache_accept()`. Their clients share `client/fnport.inc` and `client/fnbus.inc`, and their
-  rigs `tools/fnmount.py` and `tools/fujibus.py`.
+  `fuji_tcache_cfg.h` and `fuji_tcache_accept()`. The 8080 ones' clients share `client/fnport.inc` and `client/fnbus.inc`,
+  and all three rigs `tools/fnmount.py` and `tools/fujibus.py`.
 - [o2/](../o2/) takes only the codec and transport; its USB device stays in `o2/firmware` because
   it adds a mass-storage interface, and its `fujimail.c` is an older design.
 - Every ROM-window cart but o2 builds `src/fujimail.c`, which sits on top of `fujibus_usb.h`.

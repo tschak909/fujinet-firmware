@@ -1,0 +1,50 @@
+; CONFIG's card screen: a RAM block and the floppy turned off and on again. The card
+; answers INFO each time, so what the screen shows comes from its saved bytes.
+; mount 0 client:autorun.65d
+; timeout 300
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+wait "P DRIVES C WIFI K CARD" 120
+sleep 1
+type K
+wait "ON TILL RESET ESC" 20
+sleep 1
+must "1 RAM 2000-3FFF  ON"
+must "3 RAM 6000-7FFF  ON"
+must "4 FLOPPY DRIVES  ON"
+must "610 UNKNOWN"
+must "630 COLOR BOARD"
+; RAM block 3 off from the next reset: still in force
+type 3
+sleep 1
+type \r
+wait "ON TILL RESET ESC" 20
+sleep 1
+must "3 RAM 6000-7FFF  OFF*"
+must "4 FLOPPY DRIVES  ON"
+must "OFF FROM THE NEXT RESET"
+; and on again
+type \r
+wait "ON NOW AND AT RESET" 20
+sleep 1
+must "3 RAM 6000-7FFF  ON"
+; the floppy off from the next reset
+type 4
+sleep 1
+type \r
+wait "OFF FROM THE NEXT RESET" 20
+sleep 1
+must "4 FLOPPY DRIVES  OFF*"
+must "3 RAM 6000-7FFF  ON"
+; and on again
+type \r
+wait "ON NOW AND AT RESET" 20
+sleep 1
+must "4 FLOPPY DRIVES  ON"
+; the color row asks for the 630 board; the layout row needs RET to keep
+type 6
+sleep 1
+must "6 COLOR          OFF"
+dump
+pass

@@ -1,0 +1,13 @@
+; mount 0 client:ramtest.65d
+; timeout 200
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+wait "RESET NOW" 60
+dump
+key "RESET"
+wait "D/C/W/M" 10
+type D
+wait "RAMTEST PASS" 60
+dump
+pass

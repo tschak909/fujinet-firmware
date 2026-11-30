@@ -1,0 +1,11 @@
+; A fujinet-lib test program loads intact, its entry set to the ROM's reset so
+; nothing runs it: run.sh libload --set PROG=fujidev (tools/libtest.sh makes the disks)
+; mount 0 libtest:%PROG%-load.65d
+; timeout 200
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+sleep 30
+wait "D/C/W/M" 10
+cmpmem 1000 build/libtest/%PROG%.bin
+pass

@@ -1,0 +1,10 @@
+; One of fujinet-lib's test programs, booted from slot 1:
+;   run.sh libtest --set PROG=fujidev    (build/libtest from tools/libtest.sh)
+; mount 0 libtest:%PROG%.65d
+; timeout 400
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+wait "tests passed, 0 skipped ===" 300
+dump
+pass

@@ -1,0 +1,17 @@
+; mount 0 disk:disktest5.65d rw
+; mount 1 disk:blank.65d rw
+; timeout 200
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+wait "NSOLE DEVICE" 30
+type " "
+wait "9. Exit" 10
+type 3
+sleep 3
+type B
+sleep 3
+type 7
+sleep 10
+dump
+pass

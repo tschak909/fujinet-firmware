@@ -1,0 +1,10 @@
+; fujinet-lib's CLOCK test at the machine's real speed: it times waits against the
+; FujiNet's clock (tools/libtest.sh makes the disk)
+; mount 0 libtest:clock.65d
+; timeout 400
+; realtime
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+wait "tests passed, 0 skipped ===" 300
+pass

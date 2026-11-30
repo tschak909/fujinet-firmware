@@ -1,0 +1,8 @@
+; mount 0 disk:tutor5.65d rw
+; timeout 120
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+sleep 8
+dump
+pass

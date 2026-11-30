@@ -650,6 +650,11 @@ jobs:
         working-directory: pico/trs80m1
         run: ./build-cart.sh --baked
 
+      # Nothing is baked: CONFIG boots from slot 1 as a disk image.
+      - name: Challenger 1P card (fujiosic1p_rp2354b)
+        working-directory: pico/osic1p
+        run: ./build-cart.sh --baked
+
       - name: Template cartridge (fujitemplate)
         working-directory: pico/template
         run: ./build-cart.sh --baked

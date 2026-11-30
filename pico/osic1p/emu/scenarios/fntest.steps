@@ -1,0 +1,9 @@
+; mount 0 client:fntest.65d
+; http
+; timeout 120
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+wait "FNTEST PASS" 60
+dump
+pass

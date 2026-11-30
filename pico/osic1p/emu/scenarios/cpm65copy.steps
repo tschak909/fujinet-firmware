@@ -1,0 +1,14 @@
+; mount 0 disk:cpm65a.65d rw
+; mount 1 disk:cpm65b.65d rw
+; timeout 300
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+wait "A>" 60
+type COPY A:CPUINFO.COM B:CPUINFO.COM\r
+wait "rrw" 60
+sleep 20
+type B:CPUINFO\r
+wait "6502" 30
+dump
+pass

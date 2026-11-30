@@ -1,0 +1,8 @@
+; mount 0 disk:os65d31.65d rw
+; timeout 120
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+sleep 8
+dump
+pass

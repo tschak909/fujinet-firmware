@@ -1,0 +1,8 @@
+; mount 0 disk:os65d33.65d rw
+; timeout 120
+; ram 4K
+wait "D/C/W/M" 10
+key "SHIFT LOCK"
+type D
+wait "A*" 60
+pass
