@@ -1,122 +1,5 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include <doctest/doctest.h>
-
-#include <cstring>
-#include <optional>
-#include <vector>
-
-#include "disk.h"
-#include "romMountStubs.h"
-
-extern spError_t last_sp_error;
-
-namespace
-{
-
-#define PO_TEST_FILE "iwm_disk_test.po"
-#define DO_TEST_FILE "iwm_disk_test.do"
-#define DSK_TEST_FILE "iwm_disk_test.dsk"
-#define TWO_MG_TEST_FILE "iwm_disk_test.2mg"
-
-constexpr size_t BLOCK_SIZE = 512;
-constexpr size_t SECTOR_SIZE = 256;
-constexpr size_t TRACK_SIZE = 4096;
-constexpr uint32_t FLOPPY_BLOCKS = 280; // 35 tracks of 4K
-constexpr size_t TWO_MG_HEADER_SIZE = 64;
-
-// Reaches the handlers the bus calls, which are the only way in to a block
-// read or write.
-class TestDisk : public iwmDisk
-{
-public:
-    using iwmDisk::iwm_readblock;
-    using iwmDisk::iwm_writeblock;
-};
-
-// Every 256-byte half of every block holds different bytes, so a read from the
-// wrong place, or with its halves swapped, shows.
-std::vector<uint8_t> numbered_blocks(uint32_t count, size_t header = 0)
-{
-    std::vector<uint8_t> image(header + count * BLOCK_SIZE, 0);
-    for (uint32_t block = 0; block < count; block++)
-        for (size_t offset = 0; offset < BLOCK_SIZE; offset++)
-            image[header + block * BLOCK_SIZE + offset] =
-                (uint8_t)(block * 3 + offset + offset / SECTOR_SIZE + 1);
-    return image;
-}
-
-std::vector<uint8_t> slice(const std::vector<uint8_t> &image, size_t start, size_t length)
-{
-    return std::vector<uint8_t>(image.begin() + start, image.begin() + start + length);
-}
-
-std::vector<uint8_t> filled(size_t length, uint8_t value)
-{
-    return std::vector<uint8_t>(length, value);
-}
-
-// A DOS-order image keeps each ProDOS block in two 256-byte sectors of its
-// track, in this order.
-const size_t DO_SECTORS[8][2] = {{0, 14}, {13, 12}, {11, 10}, {9, 8},
-                                 {7, 6}, {5, 4}, {3, 2}, {1, 15}};
-
-std::vector<uint8_t> do_block(const std::vector<uint8_t> &image, uint32_t block)
-{
-    size_t track = block / 8 * TRACK_SIZE;
-    std::vector<uint8_t> data;
-    for (size_t sector : DO_SECTORS[block % 8])
-    {
-        auto half = slice(image, track + sector * SECTOR_SIZE, SECTOR_SIZE);
-        data.insert(data.end(), half.begin(), half.end());
-    }
-    return data;
-}
-
-std::vector<uint8_t> two_mg_image(uint32_t blocks)
-{
-    auto image = numbered_blocks(blocks, TWO_MG_HEADER_SIZE);
-    memcpy(image.data(), "2IMG", 4);
-    return image;
-}
-
-void send(TestDisk &disk, bool write, uint32_t block)
-{
-    iwm_decoded_cmd_t cmd;
-    memset(&cmd.frame, 0, sizeof(cmd.frame));
-    cmd.frame.block_rw.num = block;
-    if (write)
-        disk.iwm_writeblock(cmd);
-    else
-        disk.iwm_readblock(cmd);
-}
-
-std::optional<std::vector<uint8_t>> read_block(TestDisk &disk, uint32_t block)
-{
-    bus.reset();
-    last_sp_error = SP_ERR::NOERROR;
-    send(disk, false, block);
-    if (bus.outcome != Outcome::Data)
-        return std::nullopt;
-    return bus.answer;
-}
-
-Outcome write_block(TestDisk &disk, uint32_t block, const std::vector<uint8_t> &data)
-{
-    bus.reset();
-    last_sp_error = SP_ERR::NOERROR;
-    bus.incoming = data;
-    send(disk, true, block);
-    return bus.outcome;
-}
-
-void check_closed_once(TestDisk &disk, const MemFile &file)
-{
-    disk.unmount();
-    CHECK(file.closes == 1);
-    CHECK_FALSE(file.usedAfterClose);
-}
-
-} // namespace
+#include "IWMDiskTestSupport.h"
 
 TEST_CASE("every PO block reads back as stored, in any order")
 {
@@ -325,77 +208,62 @@ TEST_CASE("mounting over a disk closes the old image and reports the switch once
     check_closed_once(disk, second);
 }
 
-namespace
+TEST_CASE("a new DOS 3.3 disk is a copy of blank.do")
 {
+    auto blank = numbered_blocks(FLOPPY_BLOCKS);
+    FlashFiles flash(blank);
+    std::vector<uint8_t> empty;
+    MemFile file(empty);
+    TestDisk disk;
 
-// A 2MG with the high-score marker at offset 48: "HI", then the first and last
-// writable block, little endian.
-std::vector<uint8_t> high_score_image(uint32_t blocks, uint16_t first, uint16_t last)
-{
-    auto image = two_mg_image(blocks);
-    image[48] = 'H';
-    image[49] = 'I';
-    u16le_t bound;
-    bound = first;
-    memcpy(&image[50], &bound, sizeof(bound));
-    bound = last;
-    memcpy(&image[52], &bound, sizeof(bound));
-    return image;
+    CHECK(disk.write_blank(&file, new_disk(NEW_DO, 0)).is_success());
+    CHECK(file.contents() == blank);
 }
 
-} // namespace
-
-TEST_CASE("a 2MG without a high-score marker is write-protected when mounted read-only")
+TEST_CASE("a new ProDOS disk has its boot block, volume directory, and bitmap")
 {
-    auto image = two_mg_image(16);
-    MemFile file(image);
-    file.readOnly = true;
-    TestDisk disk;
-    REQUIRE(disk.mount(&file, TWO_MG_TEST_FILE, image.size(), DISK_ACCESS_MODE_READ)
-            .is_success());
+    constexpr uint32_t BLOCKS = 280;
+    auto boot = filled(BLOCK_SIZE, 0xB0);
+    FlashFiles flash(numbered_blocks(1), boot);
 
-    CHECK(write_block(disk, 3, filled(BLOCK_SIZE, 0x77)) == Outcome::Error);
-    CHECK(last_sp_error == SP_ERR::NOWRITE);
-    CHECK(file.contents() == image);
-    check_closed_once(disk, file);
-}
-
-TEST_CASE("a high-score 2MG reads like any other 2MG when mounted read-only")
-{
-    auto image = high_score_image(16, 3, 5);
-    MemFile file(image);
-    file.readOnly = true;
-    TestDisk disk;
-    REQUIRE(disk.mount(&file, TWO_MG_TEST_FILE, image.size(), DISK_ACCESS_MODE_READ)
-            .is_success());
-    CHECK(disk.mediatype() == MEDIATYPE_2MG);
-
-    for (uint32_t block : {0, 3, 5, 6, 15})
+    for (uint8_t type : {NEW_PO, NEW_2MG})
     {
-        CAPTURE(block);
-        CHECK(read_block(disk, block)
-              == slice(image, TWO_MG_HEADER_SIZE + block * BLOCK_SIZE, BLOCK_SIZE));
+        CAPTURE(type);
+        const size_t start = type == NEW_2MG ? TWO_MG_HEADER_SIZE : 0;
+        std::vector<uint8_t> empty;
+        MemFile file(empty);
+        TestDisk disk;
+        REQUIRE(disk.write_blank(&file, new_disk(type, BLOCKS)).is_success());
+
+        const auto &image = file.contents();
+        REQUIRE(image.size() == start + BLOCKS * BLOCK_SIZE);
+        CHECK(slice(image, start, BLOCK_SIZE) == boot);
+
+        const uint8_t *header = &image[start + 2 * BLOCK_SIZE + 4];
+        CHECK((header[0] >> 4) == 0xF);
+        u16le_t totalBlocks;
+        memcpy(&totalBlocks, header + 37, sizeof(totalBlocks));
+        CHECK(totalBlocks == BLOCKS);
+
+        // Blocks 0 to 6 are taken: boot, directory, and the bitmap itself.
+        const uint8_t *bitmap = &image[start + 6 * BLOCK_SIZE];
+        CHECK(bitmap[0] == 0x01);
+        CHECK(bitmap[1] == 0xFF);
+        CHECK(bitmap[BLOCKS / 8 - 1] == 0xFF);
+        CHECK(bitmap[BLOCKS / 8] == 0x00);
     }
-    check_closed_once(disk, file);
 }
 
-// The disk is not write-protected, so the write reaches the media, which
-// refuses it because the file is read-only and the block is not in the range.
-TEST_CASE("a high-score 2MG refuses a write outside its block range")
+TEST_CASE("a ProDOS disk of no blocks, or more than 65535, isn't created")
 {
-    auto image = high_score_image(16, 3, 5);
-    MemFile file(image);
-    file.readOnly = true;
-    TestDisk disk;
-    REQUIRE(disk.mount(&file, TWO_MG_TEST_FILE, image.size(), DISK_ACCESS_MODE_READ)
-            .is_success());
-
-    for (uint32_t block : {2, 6, 15})
+    for (uint32_t blocks : {0u, 65536u})
     {
-        CAPTURE(block);
-        CHECK(write_block(disk, block, filled(BLOCK_SIZE, 0x77)) == Outcome::Error);
-        CHECK(last_sp_error == SP_ERR::IOERROR);
+        CAPTURE(blocks);
+        std::vector<uint8_t> empty;
+        MemFile file(empty);
+        TestDisk disk;
+
+        CHECK(disk.write_blank(&file, new_disk(NEW_PO, blocks)).is_error());
+        CHECK(file.contents().empty());
     }
-    CHECK(file.contents() == image);
-    check_closed_once(disk, file);
 }

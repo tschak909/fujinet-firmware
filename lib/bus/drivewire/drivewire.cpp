@@ -4,7 +4,7 @@
 #include "drivewire/drivewireFuji.h"
 #include "drivewire/drivewireClock.h"
 #include "drivewire/cpm.h"
-#include "drivewire/drivewireNetwork.h"
+#include "NDevice.h"
 #include "fnWiFi.h"
 #include "led.h"
 #include "debug.h"
@@ -746,7 +746,9 @@ void systemBus::service()
         }
         if (!isBoIP())
         {
-#ifdef ESP_PLATFORM
+#if FUJINET_OVER_USB
+            _serial.setCTS(hasUpdate); // drives RS-232 RTS
+#elif defined(ESP_PLATFORM)
             _serial.setDCD(!hasUpdate);
 #else /* ! ESP_PLATFORM */
             switch (Config.get_serial_proceed())

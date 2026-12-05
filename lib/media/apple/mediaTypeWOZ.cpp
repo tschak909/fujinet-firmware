@@ -188,6 +188,8 @@ error_is_true MediaTypeWOZ::woz1_read_tracks()
         fnio::fread(data, 1, WOZ1_TRACK_LEN, _media_fileh);
         fnio::fread(&bytes_used, sizeof(bytes_used), 1, _media_fileh);
         fnio::fread(&bit_count, sizeof(bit_count), 1, _media_fileh);
+        if (bytes_used > WOZ1_TRACK_LEN)
+            RETURN_ERROR_AS_TRUE();
         if (bit_count > 0)
         {
 #ifdef ESP_PLATFORM
@@ -240,11 +242,20 @@ error_is_true MediaTypeWOZ::woz2_read_tracks()
     for (int i=0; i<MAX_TRACKS; i++)
         Debug_printf("\n%d, %d, %lu", trks[i].start_block, trks[i].block_count, trks[i].bit_count);
 #endif
+    for (uint8_t entry : tmap)
+    {
+        if (entry != 0xff && (entry >= MAX_TRACKS || trks[entry].block_count == 0))
+            RETURN_ERROR_AS_TRUE();
+    }
     // read WOZ tracks into RAM
     for (int i=0; i<MAX_TRACKS; i++)
     {
         size_t s = std::max(trks[i].block_count * 512, WOZ1_TRACK_LEN);
-        if (s != 0)
+        // The drive's track buffer holds no more than a WOZ1 track
+        size_t track_bytes = (static_cast<uint64_t>(trks[i].bit_count) + 7) / 8;
+        if (track_bytes > WOZ1_TRACK_LEN)
+            RETURN_ERROR_AS_TRUE();
+        if (trks[i].block_count != 0)
         {
 #ifdef ESP_PLATFORM
             TRK_bitstream *bitstream = (TRK_bitstream *) heap_caps_malloc(BITSTREAM_ALLOC_SIZE(s), MALLOC_CAP_8BIT | MALLOC_CAP_SPIRAM);
@@ -257,7 +268,7 @@ error_is_true MediaTypeWOZ::woz2_read_tracks()
                 fnio::fseek(_media_fileh, trks[i].start_block * 512, SEEK_SET);
                 fnio::fread(bitstream->data, 1, s, _media_fileh);
                 bitstream->len_blocks = trks[i].block_count;
-                bitstream->len_bytes = s;
+                bitstream->len_bytes = track_bytes;
                 bitstream->len_bits = trks[i].bit_count;
                 trk_data[i] = bitstream;
                 Debug_printf("\n%d, %d, %lu", trks[i].start_block, trks[i].block_count, trks[i].bit_count);

@@ -328,6 +328,37 @@ endif()
 
 add_test(NAME altairdsk_tests COMMAND altairdsk_tests)
 
+# The Coleco ADAM DDP and DSK media.
+add_executable(adammedia_tests
+    AdamMediaTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/media.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/AdamDDP.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/AdamDSK.cpp
+)
+
+target_compile_definitions(adammedia_tests PRIVATE UNIT_TESTS FNIO_IS_STDIO)
+target_compile_options(adammedia_tests PRIVATE -U${FUJINET_BUILD_PLATFORM})
+
+target_include_directories(adammedia_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/lib/
+    ${CMAKE_SOURCE_DIR}/lib/compat/
+    ${CMAKE_SOURCE_DIR}/lib/fuji/
+    ${CMAKE_SOURCE_DIR}/lib/media/
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/
+    ${CMAKE_SOURCE_DIR}/lib/utils/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+
+if(WIN32)
+    target_link_libraries(adammedia_tests PRIVATE ws2_32)
+endif()
+
+add_test(NAME adammedia_tests COMMAND adammedia_tests)
+
 # The TRS-80 Model I JV1 format.
 add_executable(jv1disk_tests
     JV1DiskTests.cpp
@@ -391,45 +422,32 @@ target_include_directories(file_size_tests PRIVATE
 add_test(NAME file_size_tests COMMAND file_size_tests)
 
 # ------------------------------------------------------------------------------
-# The ADAM DDP and DSK media bounds, built like rawdisk_tests above.
-# FLASH_SPIFFS and fnFsSPIFFS.cpp provide the fsFlash the high-score writes name.
-# Not on Windows: the FNIO_IS_STDIO paths use FILE::_flags and fsync().
+# The Apple Disk II tracks MediaTypeDSK and MediaTypeWOZ serve, built the same way.
 # ------------------------------------------------------------------------------
-if(NOT WIN32)
-  add_executable(mediatypeadam_tests
-      MediaTypeAdamTests.cpp
-      ${CMAKE_SOURCE_DIR}/lib/media/adam/mediaType.cpp
-      ${CMAKE_SOURCE_DIR}/lib/media/adam/mediaTypeDDP.cpp
-      ${CMAKE_SOURCE_DIR}/lib/media/adam/mediaTypeDSK.cpp
-      ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFS.cpp
-      ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnDirCache.cpp
-      ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFsSPIFFS.cpp
-  )
-  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-    target_sources(mediatypeadam_tests PRIVATE
-        ${CMAKE_SOURCE_DIR}/lib/compat/strlcpy.c
-        ${CMAKE_SOURCE_DIR}/lib/compat/strlcat.c
-    )
-  endif()
+add_executable(disk_ii_media_tests
+    DiskIIMediaTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/apple/mediaType.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/apple/mediaTypeDSK.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/apple/mediaTypeWOZ.cpp
+)
 
-  target_compile_definitions(mediatypeadam_tests PRIVATE BUILD_ADAM FLASH_SPIFFS UNIT_TESTS FNIO_IS_STDIO)
+target_compile_definitions(disk_ii_media_tests PRIVATE BUILD_APPLE UNIT_TESTS FNIO_IS_STDIO)
 
-  target_include_directories(mediatypeadam_tests PRIVATE
-      ${CMAKE_SOURCE_DIR}/include/      # debug.h, global_types.h
-      ${CMAKE_SOURCE_DIR}/lib/
-      ${CMAKE_SOURCE_DIR}/lib/compat/
-      ${CMAKE_SOURCE_DIR}/lib/fuji/
-      ${CMAKE_SOURCE_DIR}/lib/FileSystem/
-      ${CMAKE_SOURCE_DIR}/lib/media/
-      ${CMAKE_SOURCE_DIR}/lib/media/adam/
-      ${CMAKE_SOURCE_DIR}/lib/utils/
-      ${CMAKE_SOURCE_DIR}/lib/hardware/
-      ${CMAKE_SOURCE_DIR}/lib/config/
-      ${CMAKE_SOURCE_DIR}/components_pc/
-  )
+target_include_directories(disk_ii_media_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/include/      # debug.h, global_types.h
+    ${CMAKE_SOURCE_DIR}/lib/
+    ${CMAKE_SOURCE_DIR}/lib/compat/
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/
+    ${CMAKE_SOURCE_DIR}/lib/media/
+    ${CMAKE_SOURCE_DIR}/lib/media/apple/
+    ${CMAKE_SOURCE_DIR}/lib/utils/
+    ${CMAKE_SOURCE_DIR}/components_pc/
+)
 
-  add_test(NAME mediatypeadam_tests COMMAND mediatypeadam_tests)
+if(WIN32)
+    target_link_libraries(disk_ii_media_tests PRIVATE ws2_32)
 endif()
+add_test(NAME disk_ii_media_tests COMMAND disk_ii_media_tests)
 
 # ------------------------------------------------------------------------------
 # The Apple MediaType2MG and MediaTypePO mounts, built like rawdisk_tests above.
@@ -566,6 +584,40 @@ if(NOT FUJINET_TARGET STREQUAL "APPLE")
 endif()
 
 # ------------------------------------------------------------------------------
+# Heathkit H-25 printer emulator. RS232 only: that bus drops LF before the emulator.
+# ------------------------------------------------------------------------------
+if(FUJINET_TARGET STREQUAL "RS232")
+  add_executable(h25_printer_tests
+      H25PrinterTests.cpp
+      ${CMAKE_SOURCE_DIR}/lib/printer-emulator/heathkit_h25.cpp
+      ${CMAKE_SOURCE_DIR}/lib/printer-emulator/pdf_printer.cpp
+      ${CMAKE_SOURCE_DIR}/lib/printer-emulator/printer_emulator.cpp
+      ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFS.cpp
+      ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnDirCache.cpp
+      ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFsSPIFFS.cpp
+  )
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    target_sources(h25_printer_tests PRIVATE
+        ${CMAKE_SOURCE_DIR}/lib/compat/strlcpy.c
+        ${CMAKE_SOURCE_DIR}/lib/compat/strlcat.c
+    )
+  endif()
+
+  target_compile_definitions(h25_printer_tests PRIVATE UNIT_TESTS FNIO_IS_STDIO)
+
+  target_include_directories(h25_printer_tests PRIVATE
+      ${CMAKE_SOURCE_DIR}/include/
+      ${CMAKE_SOURCE_DIR}/lib/printer-emulator/
+      ${CMAKE_SOURCE_DIR}/lib/FileSystem/
+      ${CMAKE_SOURCE_DIR}/lib/compat/
+      ${CMAKE_SOURCE_DIR}/lib/utils/
+      ${CMAKE_SOURCE_DIR}/components_pc/
+  )
+
+  add_test(NAME h25_printer_tests COMMAND h25_printer_tests)
+endif()
+
+# ------------------------------------------------------------------------------
 # Policy check: no platform-specific BUILD_* ifdefs in the shared device bases.
 # Customization there must go through a subclass override, never a #ifdef.
 # This is a script, not a compiled test, so it's wired in directly via
@@ -604,6 +656,7 @@ if(FUJINET_TARGET STREQUAL "ATARI")
     sioNetworkStubs.cpp
     channelStubs.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/NDevice/NDevice.cpp
+    ${CMAKE_SOURCE_DIR}/lib/device/NDevice/NResponseBuffer.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/sio/sioNetwork.cpp
     ${CMAKE_SOURCE_DIR}/lib/utils/peoples_url_parser.cpp
     ${CMAKE_SOURCE_DIR}/lib/utils/string_utils.cpp
@@ -735,7 +788,7 @@ if(FUJINET_TARGET STREQUAL "ATARI")
   add_test(NAME sio_disk_tests COMMAND sio_disk_tests)
 
   # The shared NDevice on its own; ATARI-only only because the stubs are.
-  add_executable(ndevice_tests NDeviceTests.cpp)
+  add_executable(ndevice_tests NDeviceTests.cpp NResponseBufferTests.cpp)
   target_link_libraries(ndevice_tests PRIVATE sio_network_stubs)
   add_test(NAME ndevice_tests COMMAND ndevice_tests)
 
@@ -749,13 +802,16 @@ if(FUJINET_TARGET STREQUAL "ATARI")
   # concrete systemBus.
   #
   # NParserReadTests.cpp shares its stubs: NParser::read() when the protocol
-  # leaves fewer bytes than asked for (#1689).
+  # leaves fewer bytes than asked for (#1689). NQueryChainTests.cpp: an XML
+  # parser over another's query value.
   # ----------------------------------------------------------------------------
   add_executable(nquery_output_mode_tests
     NQueryOutputModeTests.cpp
     NParserReadTests.cpp
+    NQueryChainTests.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/NDevice/NParser.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/NDevice/XMLParser.cpp
+    ${CMAKE_SOURCE_DIR}/lib/device/NDevice/NResponseBuffer.cpp
     ${CMAKE_SOURCE_DIR}/lib/fntext/fn_sanitize.cpp
     ${CMAKE_SOURCE_DIR}/lib/fnxml/fnxml.cpp
     ${CMAKE_SOURCE_DIR}/lib/fnxml/fnxml_query.cpp
@@ -810,6 +866,7 @@ if(FUJINET_TARGET STREQUAL "ADAM")
     adamNetworkReceiveStubs.cpp
     channelStubs.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/NDevice/NDevice.cpp
+    ${CMAKE_SOURCE_DIR}/lib/device/NDevice/NResponseBuffer.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/adamnet/adamNetwork.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/adamnet/FujiAdamPacket.cpp
   )
@@ -869,9 +926,11 @@ if(FUJINET_TARGET STREQUAL "ADAM")
     ${CMAKE_SOURCE_DIR}/lib/device/adamnet/disk.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/adamnet/FujiAdamPacket.cpp
     ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFile.cpp
-    ${CMAKE_SOURCE_DIR}/lib/media/adam/mediaType.cpp
-    ${CMAKE_SOURCE_DIR}/lib/media/adam/mediaTypeDDP.cpp
-    ${CMAKE_SOURCE_DIR}/lib/media/adam/mediaTypeDSK.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/media.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/AdamDDP.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/AdamDSK.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/DaisyChain.cpp
     ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFS.cpp
     ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnDirCache.cpp
@@ -1858,3 +1917,45 @@ target_include_directories(runcpm_disk_tests PRIVATE
 )
 
 add_test(NAME runcpm_disk_tests COMMAND runcpm_disk_tests)
+
+include(highscore/HighScoreTests.cmake)
+
+# ------------------------------------------------------------------------------
+# Block reads and writes through the real lynxDisk, on temporary files.
+# Not on Windows: closes are checked with fcntl().
+# ------------------------------------------------------------------------------
+if(FUJINET_TARGET STREQUAL "LYNX" AND NOT WIN32)
+  add_executable(lynx_disk_tests
+    LynxDiskTests.cpp
+    lynxDiskStubs.cpp
+    channelStubs.cpp
+    ${CMAKE_SOURCE_DIR}/lib/device/comlynx/disk.cpp
+    ${CMAKE_SOURCE_DIR}/lib/bus/comlynx/FujiLynxPacket.cpp
+    ${CMAKE_SOURCE_DIR}/lib/bus/DaisyChain.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/media.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/LynxImage.cpp
+    ${CMAKE_SOURCE_DIR}/components/lz4/lib/lz4.c
+  )
+  target_compile_definitions(lynx_disk_tests PRIVATE UNIT_TESTS)
+  target_include_directories(lynx_disk_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/lib/
+    ${CMAKE_SOURCE_DIR}/lib/bus/
+    ${CMAKE_SOURCE_DIR}/lib/bus/comlynx/
+    ${CMAKE_SOURCE_DIR}/lib/device/
+    ${CMAKE_SOURCE_DIR}/lib/device/comlynx/
+    ${CMAKE_SOURCE_DIR}/lib/device/FujiDiskDrive/
+    ${CMAKE_SOURCE_DIR}/lib/hardware/
+    ${CMAKE_SOURCE_DIR}/lib/media/
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/
+    ${CMAKE_SOURCE_DIR}/lib/fuji/
+    ${CMAKE_SOURCE_DIR}/lib/compat/
+    ${CMAKE_SOURCE_DIR}/lib/utils/
+    ${CMAKE_SOURCE_DIR}/lib/tcpip/
+    ${CMAKE_SOURCE_DIR}/components/lz4/lib/
+    ${CMAKE_SOURCE_DIR}/components_pc/
+  )
+  add_test(NAME lynx_disk_tests COMMAND lynx_disk_tests)
+endif()

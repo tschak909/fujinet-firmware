@@ -14,12 +14,16 @@ an 8-bit program query one value out of a JSON, XML or HTML document.
   `NetworkProtocolFactory::createProtocol()` in [lib/network-protocol/](../../network-protocol/)
   for the adapter matching the scheme. The adapter owns the receive, transmit and special buffers.
 - `NET_SET_PARSER` swaps the `NParser`; with no parser set, reads and writes pass straight through
-  to the protocol.
+  to the protocol. After a query, a document parser parses that query's value and keeps the old
+  parser as its outer one; choosing the outer parser's kind again restores it.
+- `NResponseBuffer` holds what a query produced, with a read cursor. While it holds a response,
+  READ, STATUS, SEEK and TELL serve it instead of the network stream; OPEN, CLOSE, PARSE and
+  `NET_SET_PARSER` clear it. A query replaces the previous response.
 - Platform differences are the `fujidev_*` virtuals (`fujidev_read`, `fujidev_write`,
   `fujidev_status`, `fujidev_set_prefix`, `fujidev_get_prefix`, `fujidev_set_query`,
-  `fujidev_set_parser`, `fujidev_seek`, `fujidev_tell`) and `dir_long_width()`.
+  `fujidev_seek`, `fujidev_tell`), `dir_long_width()` and `parser_mode_param_index()`.
 
-Subclasses: `sioNetwork`, `iwmNetwork`, `drivewireNetwork`, `rs232Network`, `adamNetwork`,
+Subclasses: `sioNetwork`, `iwmNetwork`, `rs232Network`, `adamNetwork`,
 `lynxNetwork` and `iecNetwork`, each in its bus directory under [lib/device/](../). The legacy
 `H89Network`, `rc2014Network` and `s100spiNetwork` predate this class and do not use it.
 

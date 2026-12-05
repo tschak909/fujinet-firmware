@@ -338,6 +338,7 @@ set(SOURCES src/main.cpp
     lib/device/NDevice/JSONParser.h lib/device/NDevice/JSONParser.cpp
     lib/device/NDevice/HTMLParser.h lib/device/NDevice/HTMLParser.cpp
     lib/device/NDevice/XMLParser.h lib/device/NDevice/XMLParser.cpp
+    lib/device/NDevice/NResponseBuffer.h lib/device/NDevice/NResponseBuffer.cpp
     lib/device/netstream.h
     lib/device/siocpm.h
     lib/modem-sniffer/modem-sniffer.h lib/modem-sniffer/modem-sniffer.cpp
@@ -356,6 +357,9 @@ set(SOURCES src/main.cpp
     lib/media/disk/PMD85MRM.h lib/media/disk/PMD85MRM.cpp
 
     lib/media/disk/CoCoCAS.h lib/media/disk/CoCoCAS.cpp
+    lib/media/disk/AdamDDP.h lib/media/disk/AdamDDP.cpp
+    lib/media/disk/AdamDSK.h lib/media/disk/AdamDSK.cpp
+    lib/media/disk/LynxImage.h lib/media/disk/LynxImage.cpp
     lib/media/disk/casSource.h lib/media/disk/casSourceFile.h
     lib/media/disk/casReader.h lib/media/disk/casReader.cpp
     lib/media/disk/casIndex.h lib/media/disk/casIndex.cpp
@@ -498,7 +502,6 @@ if(FUJINET_TARGET STREQUAL "COCO")
     lib/device/drivewire/printer.h lib/device/drivewire/printer.cpp
     lib/device/drivewire/printerlist.h lib/device/drivewire/printerlist.cpp
     lib/device/drivewire/drivewireClock.h lib/device/drivewire/drivewireClock.cpp
-    lib/device/drivewire/drivewireNetwork.h lib/device/drivewire/drivewireNetwork.cpp
 
     )
 endif()
@@ -508,7 +511,7 @@ if(FUJINET_TARGET STREQUAL "ADAM")
     # APPEND (after the base lib/device, lib/bus, lib/media) so shared names like
     # disk.h / network.h / printer.h still resolve to the base platform-dispatch
     # headers, while adam-only names (adamFuji.h, keyboard.h, ...) resolve here.
-    list(APPEND INCLUDE_DIRS lib/bus/adamnet lib/device/adamnet lib/media/adam)
+    list(APPEND INCLUDE_DIRS lib/bus/adamnet lib/device/adamnet)
 
     list(APPEND SOURCES
 
@@ -519,13 +522,9 @@ if(FUJINET_TARGET STREQUAL "ADAM")
     lib/bus/adamnet/FujiAdamPacket.h lib/bus/adamnet/FujiAdamPacket.cpp
     lib/hardware/BoIPChannel.h lib/hardware/BoIPChannel.cpp
 
-    lib/media/adam/mediaType.h lib/media/adam/mediaType.cpp
-    lib/media/adam/mediaTypeDDP.h lib/media/adam/mediaTypeDDP.cpp
-    lib/media/adam/mediaTypeDSK.h lib/media/adam/mediaTypeDSK.cpp
-
     lib/device/adamnet/adamFuji.h lib/device/adamnet/adamFuji.cpp
     lib/device/adamnet/adamClock.h lib/device/adamnet/adamClock.cpp
-    lib/device/adamnet/disk.h lib/device/adamnet/disk.cpp
+    lib/device/adamnet/disk.h lib/device/adamnet/disk.cpp lib/device/adamnet/mediatype.h
     lib/device/adamnet/keyboard.h lib/device/adamnet/keyboard.cpp
     lib/device/adamnet/adamNetwork.h lib/device/adamnet/adamNetwork.cpp
     lib/device/adamnet/printer.h lib/device/adamnet/printer.cpp
@@ -552,22 +551,21 @@ if(FUJINET_TARGET STREQUAL "RS232")
     lib/device/rs232/rs232Fuji.cpp lib/device/rs232/rs232Fuji.h
     lib/device/rs232/RS232ROMFormats.h
 
+    lib/printer-emulator/heathkit_h25.h lib/printer-emulator/heathkit_h25.cpp
+
     )
 endif()
 
 if(FUJINET_TARGET STREQUAL "LYNX")
     # ComLynx headers use bare names, so add their directories after the
     # platform-dispatch directories used by the common source list.
-    list(APPEND INCLUDE_DIRS lib/bus/comlynx lib/device/comlynx lib/media/lynx components/lz4/lib)
+    list(APPEND INCLUDE_DIRS lib/bus/comlynx lib/device/comlynx components/lz4/lib)
 
     list(APPEND SOURCES
 
     lib/bus/comlynx/comlynx.h lib/bus/comlynx/comlynx.cpp
     lib/bus/comlynx/FujiLynxPacket.h lib/bus/comlynx/FujiLynxPacket.cpp
     lib/hardware/BoIPChannel.h lib/hardware/BoIPChannel.cpp
-
-    lib/media/lynx/mediaType.h lib/media/lynx/mediaType.cpp
-    lib/media/lynx/mediaTypeROM.h lib/media/lynx/mediaTypeROM.cpp
 
     lib/device/comlynx/disk.cpp lib/device/comlynx/disk.h
     lib/device/comlynx/lynxFuji.cpp lib/device/comlynx/lynxFuji.h

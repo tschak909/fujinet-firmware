@@ -15,6 +15,7 @@
 #include "debug.h"
 
 #include <type_traits>
+#include <typeinfo>
 
 #define IS_DIR_MODE(access_mode)                                            \
     ({fileAccessMode_t _am = static_cast<fileAccessMode_t>(access_mode);    \
@@ -152,13 +153,15 @@ void NDevice::fujidev_open(const FUJI_COMMAND_PACKET &packet)
         _protocol->close();
     _protocol = nullptr;
     _parser = nullptr;
+    _response.clear();
     closeFailed = false;
 
     if (parse_and_instantiate_protocol(spec, IS_DIR_MODE(access), urlParser).is_error())
     {
         _parser = std::make_unique<NErrorParser>(urlParser->isValidUrl()
                                                  ? NDEV_STATUS::GENERAL
-                                                 : NDEV_STATUS::INVALID_DEVICESPEC);
+                                                 : NDEV_STATUS::INVALID_DEVICESPEC,
+                                                 _response);
         SYSTEM_BUS.transaction_error();
         return;
     }
@@ -179,13 +182,13 @@ void NDevice::fujidev_open(const FUJI_COMMAND_PACKET &packet)
     {
         Debug_printf("Protocol unable to make connection. Error: %d\n",
                      (unsigned) _protocol->error);
-        _parser = std::make_unique<NErrorParser>(_protocol->error);
+        _parser = std::make_unique<NErrorParser>(_protocol->error, _response);
         _protocol = nullptr;
         SYSTEM_BUS.transaction_error();
         return;
     }
 
-    _parser = std::make_unique<NParser>(_protocol.get());
+    _parser = std::make_unique<NParser>(_protocol.get(), _response);
 
     SYSTEM_BUS.transaction_success();
 }
@@ -202,10 +205,11 @@ void NDevice::fujidev_close(const FUJI_COMMAND_PACKET &packet)
     {
         closeFailed = _protocol->close() != FUJI_ERROR::NONE;
         if (closeFailed)
-            _parser = std::make_unique<NErrorParser>(_protocol->error);
+            _parser = std::make_unique<NErrorParser>(_protocol->error, _response);
     }
     if (!closeFailed)
         _parser = nullptr;
+    _response.clear();
     _protocol = nullptr;
 
     if (closeFailed)
@@ -218,6 +222,16 @@ error_is_true NDevice::fujicore_read(ByteBuffer &buf, size_t len)
 {
     if (_parser == nullptr)
         RETURN_ERROR_AS_TRUE();
+
+    if (_response.holdsResponse())
+    {
+        // A read with nothing left fails, as one on a drained stream does.
+        if (_response.available() == 0)
+            RETURN_ERROR_AS_TRUE();
+        std::string chunk = _response.read(len);
+        buf.assign(chunk.begin(), chunk.end());
+        RETURN_SUCCESS_AS_FALSE();
+    }
 
     fujiError_t err;
 
@@ -302,6 +316,8 @@ size_t NDevice::fujicore_available()
 {
     if (_parser == nullptr)
         return 0;
+    if (_response.holdsResponse())
+        return _response.available();
     return _parser->available();
 }
 
@@ -322,6 +338,16 @@ NDeviceStatus NDevice::current_status()
         nstatus.avail = std::min<size_t>(65535, fujicore_available());
         nstatus.conn = ns.connected;
         nstatus.err = ns.error;
+
+        if (_response.holdsResponse())
+        {
+            if (_response.available() > 0)
+                nstatus.err = NDEV_STATUS::SUCCESS;
+            else if (_parser->parseError() != NDEV_STATUS::SUCCESS)
+                nstatus.err = _parser->parseError();
+            else
+                nstatus.err = NDEV_STATUS::END_OF_FILE;
+        }
     }
 
 #if 0
@@ -487,6 +513,7 @@ error_is_true NDevice::parse_and_instantiate_protocol(std::string &deviceSpec, b
         Debug_printf("Invalid devicespec: >%s<\n", deviceSpec.c_str());
         _protocol = nullptr;
         _parser = nullptr;
+        _response.clear();
         RETURN_ERROR_AS_TRUE();
     }
 
@@ -497,6 +524,7 @@ error_is_true NDevice::parse_and_instantiate_protocol(std::string &deviceSpec, b
         Debug_printf("Could not open protocol. spec: >%s<, url: >%s<\n", deviceSpec.c_str(), url_out->getFullURL().c_str());
         // The old parser, if any, pointed at the protocol just replaced.
         _parser = nullptr;
+        _response.clear();
         RETURN_ERROR_AS_TRUE();
     }
 
@@ -538,7 +566,7 @@ void NDevice::fujidev_set_parser(const FUJI_COMMAND_PACKET &packet)
 {
     SYSTEM_BUS.transaction_accept(TRANS_STATE::NO_GET);
 
-    parserMode_t mode = param_cast<parserMode_t>(packet, 1);
+    parserMode_t mode = param_cast<parserMode_t>(packet, parser_mode_param_index(packet));
     if (fujicore_set_parser(mode).is_error())
         SYSTEM_BUS.transaction_error();
     else
@@ -547,22 +575,24 @@ void NDevice::fujidev_set_parser(const FUJI_COMMAND_PACKET &packet)
 
 error_is_true NDevice::fujicore_set_parser(parserMode_t mode)
 {
+    std::unique_ptr<NParser> next;
+
     switch (mode)
     {
     case PARSER::NONE:
-        _parser = std::make_unique<NParser>(_protocol.get());
+        next = std::make_unique<NParser>(_protocol.get(), _response);
         break;
 
     case PARSER::JSON:
-        _parser = std::make_unique<JSONParser>(_protocol.get());
+        next = std::make_unique<JSONParser>(_protocol.get(), _response);
         break;
 
     case PARSER::HTML:
-        _parser = std::make_unique<HTMLParser>(_protocol.get());
+        next = std::make_unique<HTMLParser>(_protocol.get(), _response);
         break;
 
     case PARSER::XML:
-        _parser = std::make_unique<XMLParser>(_protocol.get());
+        next = std::make_unique<XMLParser>(_protocol.get(), _response);
         break;
 
     default:
@@ -570,6 +600,26 @@ error_is_true NDevice::fujicore_set_parser(parserMode_t mode)
         RETURN_ERROR_AS_TRUE();
     }
 
+    // Choosing the kind of parser we chained over restores it, query state intact.
+    NParser *outer = _parser != nullptr ? _parser->outer() : nullptr;
+    NParser *chosen = next.get();
+    if (outer != nullptr && typeid(*outer) == typeid(*chosen))
+    {
+        _parser = _parser->takeOuter();
+        _response.clear();
+        RETURN_SUCCESS_AS_FALSE();
+    }
+
+    // After a query, the new parser parses that query's value instead of the stream.
+    if (_parser != nullptr)
+    {
+        std::optional<std::string> value = _parser->rawValue();
+        if (value && next->setDocument(std::move(*value)).is_success())
+            next->setOuter(std::move(_parser));
+    }
+
+    _parser = std::move(next);
+    _response.clear();
     RETURN_SUCCESS_AS_FALSE();
 }
 
@@ -585,6 +635,7 @@ void NDevice::fujidev_do_parse(const FUJI_COMMAND_PACKET &packet)
         return;
     }
 
+    _response.clear();
     if (_parser->parse().is_error())
     {
         SYSTEM_BUS.transaction_error();
@@ -674,8 +725,11 @@ error_is_true NDevice::fujicore_seek(size_t offset)
     if (_parser == nullptr)
         RETURN_ERROR_AS_TRUE();
 
-    if (_parser->seek(offset, SEEK_SET) == -1)
-        RETURN_ERROR_AS_TRUE();
+    if (_response.holdsResponse())
+    {
+        off_t position = _response.seek(offset, SEEK_SET);
+        RETURN_ERROR_IF(position == -1);
+    }
 
     if (_parser->seek(offset, SEEK_SET) == -1)
         RETURN_ERROR_AS_TRUE();
@@ -697,6 +751,15 @@ void NDevice::fujidev_seek(const FUJI_COMMAND_PACKET &packet)
     SYSTEM_BUS.transaction_success();
 }
 
+size_t NDevice::fujicore_tell()
+{
+    if (_parser == nullptr)
+        return 0;
+    if (_response.holdsResponse())
+        return _response.tell();
+    return _parser->seek(0, SEEK_CUR);
+}
+
 void NDevice::fujidev_tell(const FUJI_COMMAND_PACKET &packet)
 {
     u32le_t offset;
@@ -704,7 +767,7 @@ void NDevice::fujidev_tell(const FUJI_COMMAND_PACKET &packet)
     SYSTEM_BUS.transaction_accept(TRANS_STATE::NO_GET);
 
     if (_parser != nullptr)
-        offset = _parser->seek(0, SEEK_CUR);
+        offset = fujicore_tell();
 
     SYSTEM_BUS.transaction_send(&offset, sizeof(offset));
 }
@@ -739,6 +802,7 @@ void NDevice::fs_op(const FUJI_COMMAND_PACKET &packet, fujiError_t (NetworkProto
         SYSTEM_BUS.transaction_error();
         _protocol = nullptr;
         _parser = nullptr;
+        _response.clear();
         return;
     }
 
@@ -747,6 +811,7 @@ void NDevice::fs_op(const FUJI_COMMAND_PACKET &packet, fujiError_t (NetworkProto
     // This was a one-shot protocol just for this fs operation.
     _protocol = nullptr;
     _parser = nullptr;
+    _response.clear();
 
     if (err != FUJI_ERROR::NONE)
         SYSTEM_BUS.transaction_error();
@@ -877,7 +942,7 @@ bool NDevice::poll_interrupt()
     delta /= timerRate * 2;
     if (delta % 2)
         return false;
-    bool hasUpdate = _parser->available() > 0;
+    bool hasUpdate = fujicore_available() > 0;
     if (!hasUpdate)
     {
         _protocol->fromInterrupt = true;

@@ -19,12 +19,13 @@ constexpr size_t DSK_SECTOR_SIZE = 512;
 constexpr uint8_t STATUS_BASE = 0x40;
 
 // Reaches the handlers the bus calls, which are the only way in to a block
-// read or write.
+// read or write, and the mounted media to see which format took the file.
 class TestDisk : public adamDisk
 {
 public:
     using adamDisk::adamnet_control_send;
     using adamDisk::deviceStatus;
+    using adamDisk::_media;
 };
 
 // Every sector holds different bytes, so a read from the wrong place shows.
@@ -33,7 +34,7 @@ std::vector<uint8_t> numbered_sectors(size_t count, size_t sectorSize)
     std::vector<uint8_t> image(count * sectorSize);
     for (size_t sector = 0; sector < count; sector++)
         for (size_t offset = 0; offset < sectorSize; offset++)
-            image[sector * sectorSize + offset] = (uint8_t)(sector * 3 + offset + 1);
+            image[sector * sectorSize + offset] = static_cast<uint8_t>(sector * 3 + offset + 1);
     return image;
 }
 
@@ -111,7 +112,7 @@ TEST_CASE("a .ddp mounts as DDP and the drive reports media")
     CHECK(disk.mount(&file, DDP_TEST_FILE, file.contents().size(), DISK_ACCESS_MODE_WRITE)
           .is_success());
     CHECK(disk.device_active);
-    CHECK(disk.mediatype() == MEDIATYPE_DDP);
+    CHECK(dynamic_cast<AdamDDP *>(disk._media.get()) != nullptr);
     CHECK(disk.deviceStatus().status == STATUS_BASE);
     check_closed_once(disk, file);
 }
@@ -249,6 +250,68 @@ TEST_CASE("a DSK write lands in the block's two sectors and reads back")
     check_closed_once(disk, file);
 }
 
+// The computer formats a disk by asking for block 0xFACE.
+constexpr uint32_t FORMAT_BLOCK = 0xFACE;
+
+TEST_CASE("block 0xFACE fills every block of a writable DSK with $E5")
+{
+    auto image = numbered_sectors(16, DSK_SECTOR_SIZE);
+    MemFile file(image);
+    TestDisk disk;
+    REQUIRE(disk.mount(&file, DSK_TEST_FILE, image.size(), DISK_ACCESS_MODE_WRITE)
+            .is_success());
+
+    // A block read before the format must not come back from a stale copy.
+    CHECK(read_block(disk, 3) == dsk_block(image, 3));
+
+    read_block(disk, FORMAT_BLOCK);
+    CHECK(file.contents() == filled(image.size(), 0xE5));
+    CHECK(read_block(disk, 3) == filled(BLOCK_SIZE, 0xE5));
+    check_closed_once(disk, file);
+}
+
+TEST_CASE("a DSK takes writes after a format")
+{
+    MemFile file(numbered_sectors(16, DSK_SECTOR_SIZE));
+    TestDisk disk;
+    REQUIRE(disk.mount(&file, DSK_TEST_FILE, file.contents().size(), DISK_ACCESS_MODE_WRITE)
+            .is_success());
+
+    read_block(disk, FORMAT_BLOCK);
+    CHECK(write_block(disk, 6, filled(BLOCK_SIZE, 0x77)) == Outcome::Success);
+    CHECK(read_block(disk, 6) == filled(BLOCK_SIZE, 0x77));
+    CHECK(read_block(disk, 5) == filled(BLOCK_SIZE, 0xE5));
+    check_closed_once(disk, file);
+}
+
+TEST_CASE("block 0xFACE leaves a DDP alone")
+{
+    auto image = numbered_sectors(4, BLOCK_SIZE);
+    MemFile file(image);
+    TestDisk disk;
+    REQUIRE(disk.mount(&file, DDP_TEST_FILE, image.size(), DISK_ACCESS_MODE_WRITE)
+            .is_success());
+
+    read_block(disk, FORMAT_BLOCK);
+    CHECK(file.contents() == image);
+    CHECK(read_block(disk, 2) == slice(image, 2 * BLOCK_SIZE, BLOCK_SIZE));
+    check_closed_once(disk, file);
+}
+
+TEST_CASE("block 0xFACE doesn't format a disk mounted read-only")
+{
+    auto image = numbered_sectors(16, DSK_SECTOR_SIZE);
+    MemFile file(image);
+    TestDisk disk;
+    REQUIRE(disk.mount(&file, DSK_TEST_FILE, image.size(), DISK_ACCESS_MODE_READ)
+            .is_success());
+
+    read_block(disk, FORMAT_BLOCK);
+    CHECK(file.contents() == image);
+    CHECK(read_block(disk, 3) == dsk_block(image, 3));
+    check_closed_once(disk, file);
+}
+
 TEST_CASE("unmount closes the image once and leaves the drive inactive")
 {
     MemFile file(numbered_sectors(4, BLOCK_SIZE));
@@ -258,7 +321,7 @@ TEST_CASE("unmount closes the image once and leaves the drive inactive")
 
     check_closed_once(disk, file);
     CHECK_FALSE(disk.device_active);
-    CHECK(disk.mediatype() == MEDIATYPE_UNKNOWN);
+    CHECK(disk._media.get() == nullptr);
     CHECK_FALSE(read_block(disk, 1).has_value());
     CHECK(file.closes == 1);
     CHECK_FALSE(file.usedAfterClose);
@@ -290,7 +353,7 @@ TEST_CASE("a DDP under one block doesn't mount, and the drive is left inactive")
 
     CHECK(disk.mount(&file, DDP_TEST_FILE, image.size(), DISK_ACCESS_MODE_READ).is_error());
     CHECK_FALSE(disk.device_active);
-    CHECK(disk.mediatype() == MEDIATYPE_UNKNOWN);
+    CHECK(disk._media.get() == nullptr);
     CHECK(file.closes == 1);
     CHECK_FALSE(file.usedAfterClose);
 }
@@ -303,7 +366,7 @@ TEST_CASE("a DSK under one block doesn't mount, and the drive is left inactive")
 
     CHECK(disk.mount(&file, DSK_TEST_FILE, image.size(), DISK_ACCESS_MODE_READ).is_error());
     CHECK_FALSE(disk.device_active);
-    CHECK(disk.mediatype() == MEDIATYPE_UNKNOWN);
+    CHECK(disk._media.get() == nullptr);
     CHECK(file.closes == 1);
     CHECK_FALSE(file.usedAfterClose);
 }
@@ -316,9 +379,34 @@ TEST_CASE("an image with an unknown extension doesn't mount, and its image is cl
 
     CHECK(disk.mount(&file, "adam_disk_test.xyz", image.size(), DISK_ACCESS_MODE_READ).is_error());
     CHECK_FALSE(disk.device_active);
-    CHECK(disk.mediatype() == MEDIATYPE_UNKNOWN);
+    CHECK(disk._media.get() == nullptr);
     CHECK(file.closes == 1);
     CHECK_FALSE(file.usedAfterClose);
     disk.unmount();
     CHECK(file.closes == 1);
+}
+
+TEST_CASE("a write a read-only disk refuses leaves the image alone")
+{
+    auto image = numbered_sectors(4, BLOCK_SIZE);
+    MemFile file(image);
+    TestDisk disk;
+    REQUIRE(disk.mount(&file, DDP_TEST_FILE, image.size(), DISK_ACCESS_MODE_READ)
+            .is_success());
+
+    CHECK(write_block(disk, 1, filled(BLOCK_SIZE, 0x77)) == Outcome::Error);
+    CHECK(file.contents() == image);
+
+    CHECK(read_block(disk, 2) == slice(image, 2 * BLOCK_SIZE, BLOCK_SIZE));
+    CHECK(disk.deviceStatus().status == STATUS_BASE);
+    check_closed_once(disk, file);
+}
+
+TEST_CASE("a directory entry is a DDP or DSK by name, and anything else is unknown")
+{
+    using Entries = JoinedMediaFormats<adamDisk::Formats>;
+    CHECK(Entries::entryType("game.DDP") == MEDIATYPE_DDP);
+    CHECK(Entries::entryType("game.dsk") == MEDIATYPE_DSK);
+    CHECK(Entries::entryType("game.rom") == MEDIATYPE_UNKNOWN);
+    CHECK(Entries::entryType("notes") == MEDIATYPE_UNKNOWN);
 }
