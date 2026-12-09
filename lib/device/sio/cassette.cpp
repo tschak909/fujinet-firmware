@@ -195,10 +195,10 @@ int8_t softUART::service(uint8_t b)
 
 void sioCassette::close_cassette_file()
 {
-    // for closing files used for writing
     if (_file != nullptr)
     {
         fnio::fclose(_file);
+        _file = nullptr;
         Debug_println("CAS file closed.");
     }
 }
@@ -246,7 +246,7 @@ void sioCassette::umount_cassette_file()
         _rewind_request.discard();
         ++_tape_generation;
         unmount_turbo_loader();
-        Debug_println("CAS file closed.");
+        close_cassette_file();
         _mounted = false;
 }
 
@@ -269,6 +269,7 @@ void sioCassette::mount_cassette_file(fnFile *f, size_t fz)
     }
     else
     {
+        fnio::fclose(f); // nothing here keeps it
         // CONFIG does not mount a CAS file for writing - only read only.
         // disk mount (mediatype_t sioDisk::mount(fnFile *f, const char *filename, uint32_t disksize, disk_access_flags_t access_mode, mediatype_t disk_type))
         // mounts a CAS file by calling this function.
@@ -1257,7 +1258,11 @@ void sioCassette::mount_turbo_loader()
     // Mount on free slot as XEX (PicoBoot + AUTORUN)
     // mount_disk_media(), not mount(): this can run inside sioDisk::mount(), which routed the CAS here.
     DISK_DEVICE *disk = SYSTEM_BUS.theFuji->get_disk_dev(slot);
-    disk->mount_disk_media(f, xex_path, fsize, MEDIATYPE_XEX);
+    if (disk->mount_disk_media(f, xex_path, fsize, MEDIATYPE_XEX) == MEDIATYPE_UNKNOWN)
+    {
+        fnio::fclose(f);
+        return;
+    }
 
     _turbo_loader_slot = slot;
 

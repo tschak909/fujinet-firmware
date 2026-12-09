@@ -225,14 +225,7 @@ error_is_true sioDisk::mount(fnFile *fileh, const char *filename, uint32_t disks
     //  MediaType::discover_mediatype(filename) can detect CAS and WAV files
     Debug_print("disk MOUNT\n");
 
-    // A tape being replaced: the cassette must let go of its file first (see unmount()).
-    if (_is_tape)
-    {
-        _is_tape = false;
-        SYSTEM_BUS.platformFuji->cassette()->stop_fsk_loader();
-    }
-
-    // Destroy any existing MediaType
+    unmount();
     _media.reset();
 
     // Determine MediaType based on filename extension
@@ -282,7 +275,13 @@ mediatype_t sioDisk::mount_disk_media(fnFile *f, const char *filename, uint32_t 
     }
     device_active = true;
     strcpy(_media->_disk_filename, filename);
-    return _media->mount(f, disksize);
+    mediatype_t mounted = _media->mount(f, disksize);
+    if (mounted == MEDIATYPE_UNKNOWN)
+    {
+        _media.reset();
+        device_active = false;
+    }
+    return mounted;
 }
 
 // Destructor
@@ -296,8 +295,7 @@ void sioDisk::unmount()
 {
     Debug_print("disk UNMOUNT\n");
 
-    // A tape has no MediaType, so the cassette must let go of its file: the caller closes it
-    // right after this returns.
+    // A tape has no MediaType: the cassette holds its file
     if (_is_tape)
     {
         _is_tape = false;
