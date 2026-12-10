@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "mediaTypeDSK.h"
+#include "disk/AppleGCRCodec.h"
 
 namespace
 {
@@ -66,10 +67,12 @@ public:
     return {Bytes(stream->data, stream->data + stream->len_bytes), stream->len_bits};
   }
 
-  error_is_true writeSector(int quarterTrack, int sector, Bytes data)
+  error_is_true writeNibbles(int quarterTrack, size_t trackBegin, const Bytes &written)
   {
-    return _media->write_sector(quarterTrack, sector, data.data());
+    return _media->writeNibbles(quarterTrack, trackBegin, written.data(), written.size());
   }
+
+  error_is_true writeSector(int quarterTrack, int sector, const Bytes &data);
 
   Bytes contents()
   {
@@ -149,7 +152,7 @@ std::vector<Sector> sectors(const Track &track)
     else if (stream[idx + 2] == 0xad && idx + 3 + 343 <= stream.size())
     {
       uint8_t decoded[343];
-      decode_6_and_2(decoded, &stream[idx + 3]);
+      AppleGCRCodec::decodeDisk2Sector(decoded, &stream[idx + 3]);
       current.data.assign(decoded, decoded + SECTOR_SIZE);
       found.push_back(current);
     }
@@ -193,6 +196,41 @@ Bytes woz1_image(uint16_t bytesUsed, uint16_t bitCount)
   put16(image, 256 + WOZ_TRACK_BYTES, bytesUsed);
   put16(image, 256 + WOZ_TRACK_BYTES + 2, bitCount);
   return image;
+}
+
+// Where the computer starts writing a sector's data field: past its address field,
+// in the gap before the data mark
+size_t write_start(int sector)
+{
+  return 16 * 10 + sector * 3134 + 14 * 8 + 3 * 10;
+}
+
+// The disk bytes the computer writes for one sector: a few sync bytes, then the
+// data field with its marks
+Bytes data_field(int sector, const Bytes &data)
+{
+  Bytes trackSectors(TRACK_SIZE, 0);
+  std::copy(data.begin(), data.end(), trackSectors.begin() + sector * SECTOR_SIZE);
+  Track track{Bytes(WOZ_TRACK_BYTES, 0), 0};
+  track.bits = AppleGCRCodec::encodeDisk2Track(track.data.data(), trackSectors.data(), 0);
+
+  Bytes stream = nibbles(track);
+  int seen = 0;
+  for (size_t idx = 0; idx + 3 + 343 + 3 <= stream.size(); idx++)
+    if (stream[idx] == 0xd5 && stream[idx + 1] == 0xaa && stream[idx + 2] == 0xad
+        && seen++ == sector)
+    {
+      Bytes field(4, 0xff);
+      field.insert(field.end(), stream.begin() + idx, stream.begin() + idx + 3 + 343 + 3);
+      return field;
+    }
+  FAIL("no data field for sector " << sector);
+  return {};
+}
+
+error_is_true DiskIIImage::writeSector(int quarterTrack, int sector, const Bytes &data)
+{
+  return writeNibbles(quarterTrack, write_start(sector), data_field(sector, data));
 }
 
 } // namespace
@@ -291,6 +329,41 @@ TEST_CASE("a write between tracks is refused and leaves the image alone")
 
   CHECK(disk.writeSector(2, 15, Bytes(SECTOR_SIZE, 0x5a)).is_error());
   CHECK(disk.contents() == image);
+}
+
+TEST_CASE("a write with no data mark is refused and leaves the image alone")
+{
+  Bytes image = numbered_sectors(35);
+  DiskIIImage disk(image, MEDIATYPE_DO);
+  Bytes written = data_field(4, Bytes(SECTOR_SIZE, 0x5a));
+  written[4 + 2] = 0x96;
+
+  CHECK(disk.writeNibbles(3 * 4, write_start(4), written).is_error());
+  CHECK(disk.contents() == image);
+}
+
+TEST_CASE("a data field cut short is refused and leaves the image alone")
+{
+  Bytes image = numbered_sectors(35);
+  DiskIIImage disk(image, MEDIATYPE_DO);
+  Bytes written = data_field(4, Bytes(SECTOR_SIZE, 0x5a));
+  written.erase(written.begin() + 100);
+
+  CHECK(disk.writeNibbles(3 * 4, write_start(4), written).is_error());
+  CHECK(disk.contents() == image);
+}
+
+TEST_CASE("a sector whose checksum doesn't match is still written")
+{
+  Bytes image = numbered_sectors(35);
+  DiskIIImage disk(image, MEDIATYPE_DO);
+  Bytes written = data_field(0, Bytes(SECTOR_SIZE, 0x5a));
+  // the checksum is the last byte of the data field, before its epilogue
+  size_t checksum = written.size() - 4;
+  written[checksum] = written[checksum] == 0x96 ? 0x97 : 0x96;
+
+  CHECK(disk.writeNibbles(0, write_start(0), written).is_success());
+  CHECK(disk.contents() != image);
 }
 
 TEST_CASE("a write to an image opened read-only fails")

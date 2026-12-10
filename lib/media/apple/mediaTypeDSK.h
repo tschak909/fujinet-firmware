@@ -14,8 +14,6 @@
 //     uint32_t bit_count;
 // };
 
-extern uint16_t decode_6_and_2(uint8_t *dest, const uint8_t *src);
-
 class MediaTypeDSK  : public MediaTypeWOZ
 {
 private:
@@ -23,13 +21,15 @@ private:
 
     void dsk2woz_info();
     void dsk2woz_tmap();
-    error_is_true dsk2woz_tracks(uint8_t *dsk); 
+    error_is_true dsk2woz_tracks(uint8_t *dsk);
+    error_is_true write_sector(int track, int sector, uint8_t *buffer);
 
 public:
 
     mediatype_t mount(fnFile *f, uint32_t disksize) override;
     // void unmount() override;
-    error_is_true write_sector(int track, int sector, uint8_t *buffer) override;
+    error_is_true writeNibbles(int quarterTrack, size_t trackBegin, const uint8_t *nibbles,
+                               size_t count) override;
 
     // static bool create(FILE *f, uint32_t numBlock);
 };
