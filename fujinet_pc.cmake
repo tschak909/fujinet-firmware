@@ -362,7 +362,6 @@ set(SOURCES src/main.cpp
     lib/media/disk/JV1Disk.h lib/media/disk/JV1Disk.cpp
     lib/media/disk/CoCoDSK.h lib/media/disk/CoCoDSK.cpp
     lib/media/disk/DragonVDK.h lib/media/disk/DragonVDK.cpp
-    lib/media/disk/PMD85MRM.h lib/media/disk/PMD85MRM.cpp
 
     lib/media/disk/CoCoCAS.h lib/media/disk/CoCoCAS.cpp
     lib/media/disk/AdamDDP.h lib/media/disk/AdamDDP.cpp
@@ -386,6 +385,7 @@ set(SOURCES src/main.cpp
     lib/media/rom/IntellivisionROM.h lib/media/rom/IntellivisionROM.cpp
     lib/media/rom/MSXROM.h lib/media/rom/MSXROM.cpp
     lib/media/rom/MSXROMDatabase.h lib/media/rom/MSXROMDatabase.cpp lib/media/rom/MSXROMDatabaseFile.cpp
+    lib/media/rom/PMD85ROM.h lib/media/rom/PMD85ROM.cpp
     lib/media/rom/NESROM.h lib/media/rom/NESROM.cpp
     lib/media/rom/SegaMasterROM.h lib/media/rom/SegaMasterROM.cpp
     lib/media/rom/StudioIIROM.h lib/media/rom/StudioIIROM.cpp
@@ -467,11 +467,7 @@ if(FUJINET_TARGET STREQUAL "APPLE")
     lib/devrelay/commands/Init.h lib/devrelay/commands/Init.cpp
     lib/devrelay/commands/Status.h lib/devrelay/commands/Status.cpp
 
-    lib/media/apple/mediaType.h lib/media/apple/mediaType.cpp
-    lib/media/apple/mediaTypeDSK.h lib/media/apple/mediaTypeDSK.cpp
-    lib/media/apple/mediaTypeWOZ.h lib/media/apple/mediaTypeWOZ.cpp
-
-    lib/device/iwm/disk.h lib/device/iwm/disk.cpp
+    lib/device/iwm/disk.h lib/device/iwm/disk.cpp lib/device/iwm/mediatype.h
     lib/device/iwm/disk2.h lib/device/iwm/disk2.cpp
     lib/device/iwm/printer.h lib/device/iwm/printer.cpp
     lib/device/iwm/printerlist.h lib/device/iwm/printerlist.cpp

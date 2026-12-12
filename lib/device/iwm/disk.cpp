@@ -4,7 +4,6 @@
 #include <vector>
 
 #include "disk.h"
-#include "disk/Apple2MG.h"
 
 #include "fnSystem.h"
 #include "fsFlash.h"
@@ -33,7 +32,7 @@ uint8_t iwmDisk::create_status()
   uint8_t status = 0b11101000;
   status = (device_active) ? (status |   STATCODE_DEVICE_ONLINE) :
                              (status & ~(STATCODE_DEVICE_ONLINE));
-  if (readonly)               status |=  STATCODE_WRITE_PROTECT;
+  if (isReadOnly())            status |=  STATCODE_WRITE_PROTECT;
   if (_media != nullptr)       status |=  (1 << 4);
 
   return status;
@@ -44,7 +43,7 @@ uint8_t iwmDisk::smartport_device_type()
   if (_media == nullptr)
     return prevtype; //report the last assigned type when offline.
 
-  if (_media->blockCount() <= BLOCKS_800K) {
+  if (spMedia().blockCount() <= BLOCKS_800K) {
     prevtype = SP_TYPE_BYTE_35DISK;
     return SP_TYPE_BYTE_35DISK; // Floppy disk
   }
@@ -60,7 +59,7 @@ iwm_device_status_block_t iwmDisk::create_status_reply_packet()
 
   status.code = create_status();
   if (_media != nullptr)
-    status.block_size = _media->blockCount();
+    status.block_size = spMedia().blockCount();
   return status;
 }
 
@@ -125,7 +124,7 @@ void iwmDisk::iwm_readblock(const iwm_decoded_cmd_t &cmd)
   switched = false; //if we made it here it's ok to reset switched
 
   ByteBuffer buffer;
-  if (_media->readBlock(cmd.frame.block_rw.num, buffer).is_error())
+  if (spMedia().readBlock(cmd.frame.block_rw.num, buffer).is_error())
   {
     Debug_printf("\r\nFile Seek or Read err");
     SYSTEM_BUS.transaction_error(SP_ERR::IOERROR);
@@ -149,8 +148,8 @@ void iwmDisk::iwm_writeblock(const iwm_decoded_cmd_t &cmd)
     SYSTEM_BUS.transaction_error(SP_ERR::OFFLINE);
     return;
   }
-  if(switched && readonly) {
-    Debug_printf("iwm_writeblock while readonly and disk switched\r\n");
+  if(switched && isReadOnly()) {
+    Debug_printf("iwm_writeblock while write-protected and disk switched\r\n");
     SYSTEM_BUS.transaction_error(SP_ERR::NOWRITE);
     switched = false;
     return;
@@ -161,8 +160,8 @@ void iwmDisk::iwm_writeblock(const iwm_decoded_cmd_t &cmd)
     switched = false;
     return;
   }
-  if(readonly) {
-    Debug_printf("\r\niwm_writeblock tried to write while readonly = true!");
+  if(isReadOnly()) {
+    Debug_printf("\r\niwm_writeblock tried to write to a write-protected disk!");
     SYSTEM_BUS.transaction_error(SP_ERR::NOWRITE);
     return;
   }
@@ -173,7 +172,7 @@ void iwmDisk::iwm_writeblock(const iwm_decoded_cmd_t &cmd)
     SYSTEM_BUS.transaction_error(SP_ERR::NOWRITE);
     return;
   }
-  if (_media->writeBlock(cmd.frame.block_rw.num, buffer).is_error())
+  if (spMedia().writeBlock(cmd.frame.block_rw.num, buffer).is_error())
   {
     Debug_printf("\r\nFile Write err");
     SYSTEM_BUS.transaction_error(SP_ERR::IOERROR);
@@ -201,19 +200,15 @@ error_is_true iwmDisk::mount(fnFile *fileh, const char *filename, uint32_t /*dis
 
   unmount();
 
-  auto image = Media::open<Apple2MG>(filename, fileh, host,
-                                     !(access_mode & DISK_ACCESS_MODE_WRITE));
+  // Apple2MG, not BlockMedia, for its high-score blocks
+  auto image = Formats::open<Apple2MG>(filename, fileh, host,
+                                       !(access_mode & DISK_ACCESS_MODE_WRITE));
   if (image == nullptr)
   {
     device_active = false;
     is_config_device = false;
     RETURN_ERROR_AS_TRUE();
   }
-
-  // firmware needs to believe a high score enabled disk is
-  // not write-protected. Otherwise it will skip write process
-  if ((access_mode & DISK_ACCESS_MODE_WRITE) || image->hasHighScoreBlocks())
-    readonly = false;
 
   _media = std::move(image);
   device_active = true; //change status only after we are mounted
@@ -226,13 +221,12 @@ void iwmDisk::unmount()
 {
     if (_media != nullptr)
     {
-        std::unique_ptr<BlockMedia> media = std::move(_media);
+        std::unique_ptr<DiskDriveMedia> media = std::move(_media);
         if (device_active)
             switched = true;
         device_active = false;
         media->close();
         is_config_device = false;
-        readonly = true;
         Debug_printf("Disk UNMOUNTED!!!!\r\n");
     }
 }

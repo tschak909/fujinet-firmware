@@ -464,6 +464,40 @@ endif()
 
 add_test(NAME apple2mg_tests COMMAND apple2mg_tests)
 
+# The Apple II disks a Disk II reads as tracks.
+add_executable(fluxmedia_tests
+    FluxMediaTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/media.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/Apple2MG.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/AppleGCRCodec.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/FluxMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/WOZImage.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/GCRTranslator.cpp
+)
+
+target_compile_definitions(fluxmedia_tests PRIVATE UNIT_TESTS FNIO_IS_STDIO)
+target_compile_options(fluxmedia_tests PRIVATE -U${FUJINET_BUILD_PLATFORM})
+
+target_include_directories(fluxmedia_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/lib/
+    ${CMAKE_SOURCE_DIR}/lib/compat/
+    ${CMAKE_SOURCE_DIR}/lib/fuji/
+    ${CMAKE_SOURCE_DIR}/lib/media/
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/
+    ${CMAKE_SOURCE_DIR}/lib/utils/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+
+if(WIN32)
+    target_link_libraries(fluxmedia_tests PRIVATE ws2_32)
+endif()
+
+add_test(NAME fluxmedia_tests COMMAND fluxmedia_tests)
+
 # The Coleco ADAM DDP and DSK media.
 add_executable(adammedia_tests
     AdamMediaTests.cpp
@@ -570,62 +604,6 @@ target_include_directories(atari2600_mapper_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
 )
 add_test(NAME atari2600_mapper_tests COMMAND atari2600_mapper_tests)
-
-# ------------------------------------------------------------------------------
-# The Apple Disk II tracks MediaTypeDSK and MediaTypeWOZ serve, built the same way.
-# ------------------------------------------------------------------------------
-add_executable(disk_ii_media_tests
-    DiskIIMediaTests.cpp
-    ${CMAKE_SOURCE_DIR}/lib/media/apple/mediaType.cpp
-    ${CMAKE_SOURCE_DIR}/lib/media/apple/mediaTypeDSK.cpp
-    ${CMAKE_SOURCE_DIR}/lib/media/apple/mediaTypeWOZ.cpp
-    ${CMAKE_SOURCE_DIR}/lib/media/disk/AppleGCRCodec.cpp
-)
-
-target_compile_definitions(disk_ii_media_tests PRIVATE BUILD_APPLE UNIT_TESTS FNIO_IS_STDIO)
-
-target_include_directories(disk_ii_media_tests PRIVATE
-    ${CMAKE_SOURCE_DIR}/include/      # debug.h, global_types.h
-    ${CMAKE_SOURCE_DIR}/lib/
-    ${CMAKE_SOURCE_DIR}/lib/compat/
-    ${CMAKE_SOURCE_DIR}/lib/FileSystem/
-    ${CMAKE_SOURCE_DIR}/lib/media/
-    ${CMAKE_SOURCE_DIR}/lib/media/apple/
-    ${CMAKE_SOURCE_DIR}/lib/utils/
-    ${CMAKE_SOURCE_DIR}/components_pc/
-)
-
-if(WIN32)
-    target_link_libraries(disk_ii_media_tests PRIVATE ws2_32)
-endif()
-add_test(NAME disk_ii_media_tests COMMAND disk_ii_media_tests)
-
-# ------------------------------------------------------------------------------
-# How the Apple media type of an image is discovered, built like rawdisk_tests above.
-# ------------------------------------------------------------------------------
-add_executable(apple_mediatype_tests
-    AppleMediaTypeTests.cpp
-    ${CMAKE_SOURCE_DIR}/lib/media/apple/mediaType.cpp
-)
-
-target_compile_definitions(apple_mediatype_tests PRIVATE BUILD_APPLE UNIT_TESTS FNIO_IS_STDIO)
-
-target_include_directories(apple_mediatype_tests PRIVATE
-    ${CMAKE_SOURCE_DIR}/include/      # debug.h, global_types.h
-    ${CMAKE_SOURCE_DIR}/lib/
-    ${CMAKE_SOURCE_DIR}/lib/compat/
-    ${CMAKE_SOURCE_DIR}/lib/FileSystem/
-    ${CMAKE_SOURCE_DIR}/lib/media/
-    ${CMAKE_SOURCE_DIR}/lib/media/apple/
-    ${CMAKE_SOURCE_DIR}/lib/utils/
-    ${CMAKE_SOURCE_DIR}/components_pc/
-)
-
-if(WIN32)
-    target_link_libraries(apple_mediatype_tests PRIVATE ws2_32)
-endif()
-
-add_test(NAME apple_mediatype_tests COMMAND apple_mediatype_tests)
 
 # ------------------------------------------------------------------------------
 # FileSystemSDFAT listings over a local directory, as on FujiNet-PC. See
@@ -765,6 +743,42 @@ if(FUJINET_TARGET STREQUAL "RS232")
 
   add_test(NAME h25_printer_tests COMMAND h25_printer_tests)
 endif()
+
+# ------------------------------------------------------------------------------
+# Epson 80 printer emulator, and the XMM801 built on it. Without the platform
+# macro the emulators need only PRINTER_UNSUPPORTED from the bus printer.h.
+# ------------------------------------------------------------------------------
+add_executable(epson_printer_tests
+    EpsonPrinterTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/epson_80.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/atari_xmm801.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/pdf_printer.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/printer_emulator.cpp
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFS.cpp
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnDirCache.cpp
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFsSPIFFS.cpp
+)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+  target_sources(epson_printer_tests PRIVATE
+      ${CMAKE_SOURCE_DIR}/lib/compat/strlcpy.c
+      ${CMAKE_SOURCE_DIR}/lib/compat/strlcat.c
+  )
+endif()
+
+target_compile_definitions(epson_printer_tests PRIVATE UNIT_TESTS FNIO_IS_STDIO)
+target_compile_options(epson_printer_tests PRIVATE -U${FUJINET_BUILD_PLATFORM})
+
+target_include_directories(epson_printer_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/tests/printer_stubs/     # printer.h
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/
+    ${CMAKE_SOURCE_DIR}/lib/compat/
+    ${CMAKE_SOURCE_DIR}/lib/utils/
+    ${CMAKE_SOURCE_DIR}/components_pc/
+)
+
+add_test(NAME epson_printer_tests COMMAND epson_printer_tests)
 
 # ------------------------------------------------------------------------------
 # Policy check: no platform-specific BUILD_* ifdefs in the shared device bases.
@@ -1162,8 +1176,6 @@ endif()
 # FujiBus packets and scripts the replies, and serves fujiHost files from
 # memory. UNIT_TESTS as for imddisk_tests above; fnFile stays the
 # FileHandler both builds use, so the tests can count closes on their handles.
-# PINMAP_FUJIVERSAL_DRIVEWIRE gives the drivewire systemBus its FujiBus link,
-# which the fujinet-pc build otherwise compiles out.
 # ------------------------------------------------------------------------------
 set(ROM_MOUNT_TEST_INCLUDES
   ${CMAKE_SOURCE_DIR}/include/
@@ -1218,11 +1230,11 @@ if(FUJINET_TARGET STREQUAL "COCO")
     ${CMAKE_SOURCE_DIR}/lib/media/media.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/rom/ROMMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/rom/CoCoCartROM.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/rom/PMD85ROM.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/CoCoDSK.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/DragonVDK.cpp
-    ${CMAKE_SOURCE_DIR}/lib/media/disk/PMD85MRM.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/CoCoCAS.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/casIndex.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/casReader.cpp
@@ -1231,7 +1243,7 @@ if(FUJINET_TARGET STREQUAL "COCO")
     ${CMAKE_SOURCE_DIR}/lib/bus/DaisyChain.cpp
   )
   target_compile_definitions(drivewire_rom_mount_tests PRIVATE
-    UNIT_TESTS PINMAP_FUJIVERSAL_DRIVEWIRE)
+    UNIT_TESTS)
   target_include_directories(drivewire_rom_mount_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/lib/device/drivewire/
     ${CMAKE_SOURCE_DIR}/lib/bus/drivewire/
@@ -1258,7 +1270,6 @@ if(FUJINET_TARGET STREQUAL "COCO")
     ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/CoCoDSK.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/DragonVDK.cpp
-    ${CMAKE_SOURCE_DIR}/lib/media/disk/PMD85MRM.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/CoCoCAS.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/casIndex.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/casReader.cpp
@@ -1266,7 +1277,7 @@ if(FUJINET_TARGET STREQUAL "COCO")
     ${CMAKE_SOURCE_DIR}/lib/bus/FujiBusPacket.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/DaisyChain.cpp
   )
-  target_compile_definitions(drivewire_disk_tests PRIVATE UNIT_TESTS PINMAP_FUJIVERSAL_DRIVEWIRE)
+  target_compile_definitions(drivewire_disk_tests PRIVATE UNIT_TESTS)
   target_include_directories(drivewire_disk_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/lib/device/drivewire/
     ${CMAKE_SOURCE_DIR}/lib/bus/drivewire/
@@ -1402,7 +1413,6 @@ if(FUJINET_TARGET STREQUAL "APPLE")
     iwmDiskStubs.cpp
     channelStubs.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/iwm/disk.cpp
-    ${CMAKE_SOURCE_DIR}/lib/media/apple/mediaType.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/media.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
@@ -1424,7 +1434,6 @@ if(FUJINET_TARGET STREQUAL "APPLE")
   target_include_directories(iwm_disk_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/lib/device/iwm/
     ${CMAKE_SOURCE_DIR}/lib/bus/iwm/
-    ${CMAKE_SOURCE_DIR}/lib/media/apple/
     ${CMAKE_SOURCE_DIR}/lib/devrelay/service/
     ${CMAKE_SOURCE_DIR}/lib/devrelay/types/
     ${ROM_MOUNT_TEST_INCLUDES}
@@ -1560,7 +1569,8 @@ if(UNIX)
       --source ${CMAKE_SOURCE_DIR}
       --work ${CMAKE_CURRENT_BINARY_DIR}/webdav_transfer
       --mbedtls-include "${MBEDTLS_INCLUDE_DIR}"
-      --mbedtls-lib "${MBEDTLS_LIBRARY_DIR}")
+      --mbedtls-lib "${MBEDTLS_LIBRARY_DIR}"
+      --sysroot "${CMAKE_OSX_SYSROOT}")
   set_tests_properties(webdav_transfer_tests PROPERTIES TIMEOUT 300)
 endif()
 
