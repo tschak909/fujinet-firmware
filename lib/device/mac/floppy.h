@@ -26,7 +26,7 @@
  */
 
 /**
- * One Mac disk slot. Depending on the slot number and the image type this
+ * One Mac disk drive. Depending on the slot number and the image type this
  * behaves either as an HD20 (DCD) hard disk (slots 0..3, .dsk/.image) or
  * as the 800K GCR floppy (slot 4, .moof).
  */
@@ -67,7 +67,7 @@ public:
 
     error_is_true mount(fnFile *fileh, const char *filename, uint32_t disksize,
                         disk_access_flags_t access_mode, fujiHost *host = nullptr) override;
-    void unmount();
+    void unmount() override;
     struct NewDiskRequest {
         uint8_t hostSlot;
         uint8_t deviceSlot;

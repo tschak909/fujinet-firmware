@@ -45,7 +45,7 @@
 // fujiDevice still needs a packet type to instantiate its command table.
 #define FUJI_COMMAND_PACKET FujiBusPacket
 
-// Device slot layout (fujiDisk index):
+// Device slot layout (FujiMediaConfig index):
 //   0..3  HD20 / DCD hard disks ('0'..'3' on the Pico side)
 //   4     800K GCR floppy
 #define MAC_DCD_SLOTS   4
@@ -81,11 +81,6 @@ public:
     bool device_active = false;
 
     /**
-     * @brief Is this the virtual disk used to boot CONFIG? (unused on Mac)
-     */
-    bool is_config_device = false;
-
-    /**
      * @brief Disk-switched flag (unused on Mac, kept for shared code)
      */
     bool switched = false;
@@ -97,6 +92,8 @@ public:
 using DiskDriveBase = virtualDevice;
 class MediaType;
 using DiskDriveMedia = MediaType;
+class macFloppy;
+using PlatformDiskDrive = macFloppy;
 
 // Older Mac code used this name; keep it as an alias.
 using macDevice = virtualDevice;
@@ -445,7 +442,6 @@ public:
   bool device_active;
   uint8_t prevtype = SP_TYPE_BYTE_HARDDISK; // preserve previous device type when offline
   bool switched = false;                    // indicate disk switched condition
-  bool is_config_device;
   /**
    * @brief get the IWM device Number (1-255)
    * @return The device number registered for this device

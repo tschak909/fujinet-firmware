@@ -8,7 +8,8 @@
 #include "AppKeyMixin.h"
 
 #include "../fuji/fujiHost.h"
-#include "../fuji/fujiDisk.h"
+#include "../fuji/FujiMediaConfig.h"
+#include "../device/disk.h"
 #include "rom/ROMMedia.h"
 
 #include <string>
@@ -30,7 +31,7 @@
 
 #define STATUS_MOUNT_TIME       0x01
 
-#define FUJI_BOOTDISK get_disk_dev(0)
+#define FUJI_BOOTDISK diskDrive(0)
 
 #define ADAPTER_CONFIG_FIELDS \
     char ssid[33]; \
@@ -169,7 +170,8 @@ private:
 
 protected:
     fujiHost _fnHosts[MAX_HOSTS];
-    fujiDisk _fnDisks[MAX_DISK_DEVICES];
+    FujiMediaConfig _mediaConfig[MAX_DISK_DEVICES];
+    PlatformDiskDrive _diskDrives[MAX_DISK_DEVICES];
     const unsigned int _totalDiskDevices;
     const std::string _diskImageExtension;
     const std::optional<std::string> _lobbyDiskURL;
@@ -233,10 +235,13 @@ public:
     fujiHost *get_host(int i) { return &_fnHosts[i]; }
     std::string get_host_prefix(int host_slot) { return _fnHosts[host_slot].get_prefix(); }
 
-    fujiDisk *get_disk(int i) { return &_fnDisks[i]; }
-    virtual DISK_DEVICE *get_disk_dev(int i) { return &_fnDisks[i].disk_dev; }
+    FujiMediaConfig *mediaConfig(int slot) { return &_mediaConfig[slot]; }
+    virtual FujiDiskDrive *diskDrive(int slot) { return &_diskDrives[slot]; }
+    // Unchecked: the caller must know which drive class is in the slot
+    template <class Drive>
+    Drive *diskDrive(int slot) { return static_cast<Drive *>(diskDrive(slot)); }
     fujiDeviceID_t get_disk_id(int drive_slot) {
-        return SYSTEM_BUS.fujiIDForDevice(&_fnDisks[drive_slot].disk_dev);
+        return SYSTEM_BUS.fujiIDForDevice(&_diskDrives[drive_slot]);
     }
 
     void populate_slots_from_config();
@@ -268,7 +273,10 @@ public:
     success_is_true fujicmd_copy_file_success(uint8_t sourceSlot, uint8_t destSlot, std::string copySpec);
     virtual void fujicmd_new_disk();
     // The longest NEW DISK request this device accepts.
-    virtual size_t new_disk_request_size() const { return sizeof(DISK_DEVICE::NewDiskRequest); }
+    virtual size_t new_disk_request_size() const
+    {
+        return sizeof(PlatformDiskDrive::NewDiskRequest);
+    }
     // Creates the disk a NEW DISK request of length bytes describes.
     virtual success_is_true fujicore_new_disk_request_success(uint8_t *request, size_t length);
     virtual void fujicmd_get_adapter_config();
@@ -313,8 +321,8 @@ public:
     success_is_true fujicore_mount_host_success(uint8_t hostSlot);
     success_is_true fujicore_mount_all_success();
     success_is_true fujicore_mount_all_at_startup();
-    success_is_true fujicore_new_disk_success(const DISK_DEVICE::NewDiskRequest &req);
-    // For a request that isn't a DISK_DEVICE::NewDiskRequest; write fills the new file.
+    success_is_true fujicore_new_disk_success(const PlatformDiskDrive::NewDiskRequest &req);
+    // For a request that isn't a PlatformDiskDrive::NewDiskRequest; write fills the new file.
     success_is_true fujicore_new_disk_success(uint8_t hostSlot, uint8_t deviceSlot,
                                               const char *filename,
                                               const std::function<success_is_true(fnFile *)> &write);

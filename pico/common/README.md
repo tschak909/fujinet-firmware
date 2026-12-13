@@ -7,6 +7,10 @@ carts' CMake builds.
 ## How it fits
 - Each cart's `build-cart.sh` sets its board, firmware name, baked headers and `cart_gen`, then
   sources `scripts/build-cart.lib.sh`; nes and o2 keep their own.
+- Every cart but trs80m1, which boots CONFIG from a disk, makes its `fujiconfigrom.h` with
+  `cmake/fujicart_configrom.cmake` and `tools/mkromh.py`, from its CONFIG in [roms/](../roms/)
+  or the fresh client `build-cart.sh` picks. The fujiversal boards' `rom.h` comes from
+  `mkromh.py --xxd`.
 - The carts' `firmware/CMakeLists.txt` include `cmake/fujicart_pre.cmake` and build with
   `fujicart_firmware()`; nes still writes its build out by hand. [o2/](../o2/) keeps
   PicoPAC's board setup and takes only `cmake/pico_sdk_import.cmake`; intellivision, coco and mac
@@ -19,7 +23,7 @@ carts' CMake builds.
 - The I/O cards, [s100/](../s100/) and [trs80m1/](../trs80m1/), take the codec and the USB device,
   and in place of `fujibus_usb.c` build `src/fuji_iolink.c` (one link shared by the host's frames
   from the pipe in `include/fuji_pipe.h`, the disks, the printer and the modem) and
-  `src/fuji_tcache.c` (whole tracks of the FujiNet disk slots), each sized by the cart's
+  `src/fuji_tcache.c` (whole tracks of the FujiNet disk drives), each sized by the cart's
   `fuji_tcache_cfg.h` and `fuji_tcache_accept()`. Their clients share `client/fnport.inc` and `client/fnbus.inc`, and their
   rigs `tools/fnmount.py` and `tools/fujibus.py`.
 - [o2/](../o2/) takes only the codec and transport; its USB device stays in `o2/firmware` because

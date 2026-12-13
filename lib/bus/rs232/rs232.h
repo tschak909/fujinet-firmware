@@ -78,11 +78,6 @@ public:
     fujiDeviceID_t id();
 
     /**
-     * @brief Is this virtualDevice holding the virtual disk drive used to boot CONFIG?
-     */
-    bool is_config_device = false;
-
-    /**
      * @brief is device active (turned on?)
      */
     bool device_active = true;
@@ -97,6 +92,8 @@ public:
 using DiskDriveBase = virtualDevice;
 class BlockMedia;
 using DiskDriveMedia = BlockMedia;
+class rs232Disk;
+using PlatformDiskDrive = rs232Disk;
 
 enum rs232_message : uint16_t
 {

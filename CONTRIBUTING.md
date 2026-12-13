@@ -166,7 +166,7 @@ back, so raise the design first when yours does not fit.
   macro; `FUJINET_TARGET` is a CMake variable, not a preprocessor symbol. Board/hardware variants
   are a separate `PINMAP_*` family, one per header in `include/pinmap/`.
 - `lib/bus/bus.h`, `lib/device/device.h` and `lib/device/disk.h` are the `#ifdef BUILD_*`
-  switchboards that select the bus, the device set and the `DISK_DEVICE` alias (`printer.h`,
+  switchboards that select the bus, the device set and the disk drive header (`printer.h`,
   `modem.h`, `cassette.h`, `netstream.h`, `siocpm.h` and `lib/media/media.h` do the same for their
   classes), and `src/main.cpp` assembles the platform's devices.
 - Those switchboards, `include/pinmap/` and a whole-file guard (`#ifdef BUILD_X` as the first line
@@ -443,7 +443,7 @@ the same terse register as the code comments.
 - `src/` holds only `main.cpp` (per-platform device assembly); nearly all code is in `lib/`.
 - `lib/bus/<bus>/` protocol and `systemBus`; `lib/device/<bus>/` that bus's devices;
   `lib/media/<platform>/` disk-image formats; `lib/device/fujiDevice`, `NDevice`, `fujiClock`,
-  `FujiDiskDrive` the shared bases; `lib/fuji/` host and disk-slot model.
+  `FujiDiskDrive` the shared bases; `lib/fuji/` host and media-slot model.
 - Cross-cutting: `lib/config/` (`fnConfig`, one `fnc_<section>.cpp` per INI section),
   `lib/FileSystem/`, `lib/http/`, `lib/network-protocol/`, `lib/hardware/`.
 - `include/pinmap/` one header per board, guarded by its `PINMAP_*` macro.

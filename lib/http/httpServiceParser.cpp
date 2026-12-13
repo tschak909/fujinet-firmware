@@ -81,7 +81,7 @@ string fnHttpServiceParser::mac_slots_json()
             cJSON_AddBoolToObject(s, "rw", Config.get_mount_mode(i) != fnConfig::mount_modes::MOUNTMODE_READ);
         }
 
-        DISK_DEVICE *dd = SYSTEM_BUS.theFuji->get_disk_dev(i);
+        macFloppy *dd = SYSTEM_BUS.theFuji->diskDrive<macFloppy>(i);
         if (dd != nullptr && dd->isMounted())
         {
             cJSON_AddBoolToObject(s, "loaded", true);
@@ -745,7 +745,7 @@ const string fnHttpServiceParser::substitute_tag(const string &tag)
         /* Is the disk the config names for this Drive Slot actually mounted? */
         drive_slot = tagid - FN_DRIVE1STATUS;
         if (Config.get_mount_host_slot(drive_slot) != HOST_SLOT_INVALID
-            && !SYSTEM_BUS.theFuji->get_disk_dev(drive_slot)->isMounted()) {
+            && !SYSTEM_BUS.theFuji->diskDrive(drive_slot)->isMounted()) {
             resultstream << "(not mounted)";
         }
         break;

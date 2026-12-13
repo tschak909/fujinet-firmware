@@ -50,7 +50,9 @@ success_is_true rs232Fuji::fujicore_new_disk_request_success(uint8_t *request, s
     typed.filename[sizeof(typed.filename) - 1] = '\0';
     return fujicore_new_disk_success(
         typed.hostSlot, typed.deviceSlot, typed.filename,
-        [&](fnFile *fileh) { return get_disk_dev(typed.deviceSlot)->write_blank(fileh, typed); });
+        [&](fnFile *fileh) {
+            return _diskDrives[typed.deviceSlot].write_blank(fileh, typed);
+        });
 }
 
 // Initializes base settings and adds our devices to the RS232 bus
@@ -73,7 +75,7 @@ void rs232Fuji::setup()
         devices_added = true;
 
         for (int i = 0; i < MAX_DISK_DEVICES; i++)
-            SYSTEM_BUS.addDevice(&_fnDisks[i].disk_dev,
+            SYSTEM_BUS.addDevice(&_diskDrives[i],
                                  static_cast<fujiDeviceID_t>(FUJI_DEVICEID::DISK + i));
 
         for (int i = 0; i < MAX_NETWORK_DEVICES; i++)
@@ -95,7 +97,7 @@ void rs232Fuji::rs232_status(FujiStatusReq reqType)
         int idx;
 
         for (idx = 0; idx < MAX_DISK_DEVICES; idx++)
-            mount_status[idx] = _fnDisks[idx].disk_dev.mount_time();
+            mount_status[idx] = _diskDrives[idx].mount_time();
 
         SYSTEM_BUS.transaction_send((uint8_t *) mount_status, sizeof(mount_status), false);
     }
