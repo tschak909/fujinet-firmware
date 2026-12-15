@@ -194,6 +194,57 @@ target_include_directories(fnxml_query_tests PRIVATE
 add_test(NAME fnxml_query_tests COMMAND fnxml_query_tests)
 
 # ------------------------------------------------------------------------------
+# lib/image: the decoders, resampler and the mono and Atari screen formats, checked against
+# golden packet CRCs. Links alone: no bus, network or config. The golden bytes assume no fused
+# multiply-add, so -ffp-contract=off, as for the library itself.
+# ------------------------------------------------------------------------------
+add_library(image_lib STATIC
+    ${CMAKE_SOURCE_DIR}/lib/image/Canvas.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/Dither.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/GIFDecoder.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/GrayMap.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/GrayScreenFormat.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/ImageConversion.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/ImageDecoder.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/ImageError.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/ImageMemory.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/ImageReader.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/LevelHistogram.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/MonoFormat.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/PackedRows.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/JPEGDecoder.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/JPEGHeader.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/PNGDecoder.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/PaletteQuantizer.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/Resampler.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/ScreenFormat.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/ScreenGeometry.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/atari/AtariGR10Format.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/atari/AtariGrayFormat.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/atari/AtariPalette.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/atari/AtariScreenFormats.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/atari/AtariThumbFormat.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/atari/YAILPacket.cpp
+)
+target_include_directories(image_lib PUBLIC
+    ${CMAKE_SOURCE_DIR}/include/         # global_types.h
+    ${CMAKE_SOURCE_DIR}/lib/image/
+    ${CMAKE_SOURCE_DIR}/lib/image/atari/
+)
+target_compile_options(image_lib PRIVATE -ffp-contract=off)
+target_link_libraries(image_lib PUBLIC tjpgd_fn miniz_fn)
+
+add_executable(image_tests ImageTests.cpp)
+target_include_directories(image_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+target_compile_definitions(image_tests PRIVATE IMAGE_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/image_corpus")
+target_compile_options(image_tests PRIVATE -ffp-contract=off)
+target_link_libraries(image_tests PRIVATE image_lib)
+
+add_test(NAME image_tests COMMAND image_tests)
+
+# ------------------------------------------------------------------------------
 # Calendar date arithmetic and event-draft parsing. fn_time and calendar_draft
 # are deliberately free of libc time functions and of any FujiNet dependency, so
 # they link on their own - which is what makes the DST and parsing edge cases
@@ -464,6 +515,100 @@ endif()
 
 add_test(NAME apple2mg_tests COMMAND apple2mg_tests)
 
+# The Atari ATR image, opened from a real file; its host opens files for the
+# high-score writes.
+add_executable(atrmedia_tests
+    ATRMediaTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/media.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/ATRMedia.cpp
+)
+
+target_compile_definitions(atrmedia_tests PRIVATE UNIT_TESTS FNIO_IS_STDIO)
+target_compile_options(atrmedia_tests PRIVATE -U${FUJINET_BUILD_PLATFORM})
+
+target_include_directories(atrmedia_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/lib/
+    ${CMAKE_SOURCE_DIR}/lib/compat/
+    ${CMAKE_SOURCE_DIR}/lib/fuji/
+    ${CMAKE_SOURCE_DIR}/lib/media/
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/
+    ${CMAKE_SOURCE_DIR}/lib/utils/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+
+if(WIN32)
+    target_link_libraries(atrmedia_tests PRIVATE ws2_32)
+endif()
+
+add_test(NAME atrmedia_tests COMMAND atrmedia_tests)
+
+# The Atari XEX program served as a disk; its bootloader comes from a stub fnSystem.
+add_executable(xexmedia_tests
+    XEXMediaTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/media.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/XEXMedia.cpp
+)
+
+target_compile_definitions(xexmedia_tests PRIVATE UNIT_TESTS FNIO_IS_STDIO)
+target_compile_options(xexmedia_tests PRIVATE -U${FUJINET_BUILD_PLATFORM})
+
+target_include_directories(xexmedia_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/lib/
+    ${CMAKE_SOURCE_DIR}/lib/compat/
+    ${CMAKE_SOURCE_DIR}/lib/fuji/
+    ${CMAKE_SOURCE_DIR}/lib/hardware/
+    ${CMAKE_SOURCE_DIR}/lib/media/
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/
+    ${CMAKE_SOURCE_DIR}/lib/utils/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+
+if(WIN32)
+    target_link_libraries(xexmedia_tests PRIVATE ws2_32)
+endif()
+
+add_test(NAME xexmedia_tests COMMAND xexmedia_tests)
+
+# The Macintosh volume, drive, and DiskCopy 4.2 images an HD20 reads.
+add_executable(hd20media_tests
+    HD20MediaTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/media.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/HD20Media.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskCopy42Media.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/MacDriveMedia.cpp
+)
+
+target_compile_definitions(hd20media_tests PRIVATE UNIT_TESTS FNIO_IS_STDIO)
+target_compile_options(hd20media_tests PRIVATE -U${FUJINET_BUILD_PLATFORM})
+
+target_include_directories(hd20media_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/lib/
+    ${CMAKE_SOURCE_DIR}/lib/compat/
+    ${CMAKE_SOURCE_DIR}/lib/fuji/
+    ${CMAKE_SOURCE_DIR}/lib/media/
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/
+    ${CMAKE_SOURCE_DIR}/lib/utils/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+
+if(WIN32)
+    target_link_libraries(hd20media_tests PRIVATE ws2_32)
+endif()
+
+add_test(NAME hd20media_tests COMMAND hd20media_tests)
+
 # The Apple II disks a Disk II reads as tracks.
 add_executable(fluxmedia_tests
     FluxMediaTests.cpp
@@ -497,6 +642,41 @@ if(WIN32)
 endif()
 
 add_test(NAME fluxmedia_tests COMMAND fluxmedia_tests)
+
+# The Mac 3.5" floppy's media, read as tracks.
+add_executable(disk35media_tests
+    Disk35MediaTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/media.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/HD20Media.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskCopy42Media.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/AppleGCRCodec.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/FluxMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/MOOFMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/Disk35Translator.cpp
+)
+
+target_compile_definitions(disk35media_tests PRIVATE UNIT_TESTS FNIO_IS_STDIO)
+target_compile_options(disk35media_tests PRIVATE -U${FUJINET_BUILD_PLATFORM})
+
+target_include_directories(disk35media_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/lib/
+    ${CMAKE_SOURCE_DIR}/lib/compat/
+    ${CMAKE_SOURCE_DIR}/lib/fuji/
+    ${CMAKE_SOURCE_DIR}/lib/media/
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/
+    ${CMAKE_SOURCE_DIR}/lib/utils/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+
+if(WIN32)
+    target_link_libraries(disk35media_tests PRIVATE ws2_32)
+endif()
+
+add_test(NAME disk35media_tests COMMAND disk35media_tests)
 
 # The Coleco ADAM DDP and DSK media.
 add_executable(adammedia_tests
@@ -895,10 +1075,16 @@ if(FUJINET_TARGET STREQUAL "ATARI")
     SIODiskTests.cpp
     SIOCassetteTests.cpp
     sioDiskStubs.cpp
+    hostStubs.cpp
     channelStubs.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/sio/disk.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/sio/cassette.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/sio/cassetteTrail.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/media.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/ATRMedia.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/XEXMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/atari/diskType.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/atari/diskTypeAtr.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/atari/diskTypeAtx.cpp
@@ -963,6 +1149,21 @@ if(FUJINET_TARGET STREQUAL "ATARI")
     target_link_libraries(sio_disk_tests PRIVATE ws2_32)
   endif()
   add_test(NAME sio_disk_tests COMMAND sio_disk_tests)
+
+  # The ATX drive emulation, on a clock the tests turn by hand.
+  add_executable(atx_drive_tests
+    ATXDriveTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/atari/diskType.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/atari/diskTypeAtx.cpp
+  )
+  target_compile_definitions(atx_drive_tests PRIVATE UNIT_TESTS FNIO_IS_STDIO)
+  # diskTypeAtx.cpp includes the SIO disk drive's header, and through it the bus.
+  get_target_property(SIO_DISK_INCLUDES sio_disk_tests INCLUDE_DIRECTORIES)
+  target_include_directories(atx_drive_tests PRIVATE ${SIO_DISK_INCLUDES})
+  if(WIN32)
+    target_link_libraries(atx_drive_tests PRIVATE ws2_32)
+  endif()
+  add_test(NAME atx_drive_tests COMMAND atx_drive_tests)
 
   # The shared NDevice on its own; ATARI-only only because the stubs are.
   add_executable(ndevice_tests NDeviceTests.cpp NResponseBufferTests.cpp)
@@ -1331,6 +1532,7 @@ if(FUJINET_TARGET STREQUAL "RS232")
     ${CMAKE_SOURCE_DIR}/lib/media/rom/NESROM.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/rom/SegaMasterROM.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/rom/StudioIIROM.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/rom/ZXSpectrumROM.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/FujiBusPacket.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/DaisyChain.cpp
   )

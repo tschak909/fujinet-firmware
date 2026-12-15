@@ -81,29 +81,30 @@ string fnHttpServiceParser::mac_slots_json()
             cJSON_AddBoolToObject(s, "rw", Config.get_mount_mode(i) != fnConfig::mount_modes::MOUNTMODE_READ);
         }
 
-        macFloppy *dd = SYSTEM_BUS.theFuji->diskDrive<macFloppy>(i);
+        MacDiskDrive *dd = SYSTEM_BUS.theFuji->diskDrive<MacDiskDrive>(i);
         if (dd != nullptr && dd->isMounted())
         {
             cJSON_AddBoolToObject(s, "loaded", true);
             cJSON_AddBoolToObject(s, "ro", dd->isReadOnly());
-            cJSON_AddNumberToObject(s, "blocks", dd->size_in_blocks());
+            cJSON_AddNumberToObject(s, "blocks", dd->sizeInBlocks());
 
-            const MediaTypeDCD *dcd = dd->dcd_media();
-            if (dcd != nullptr)
+            std::optional<MacVolumeInfo> volume = dd->volumeInfo();
+            if (volume.has_value())
             {
                 static const char *kinds[] = {"", "volume", "drive", "dc42"};
                 static const char *fs[] = {"", "MFS", "HFS"};
                 static const char *boot[] = {"", "no-system", "unblessed", "blessed", "blessed-now"};
-                cJSON_AddStringToObject(s, "kind", kinds[static_cast<int>(dcd->image_kind)]);
-                cJSON_AddStringToObject(s, "fs", fs[static_cast<int>(dcd->fs_kind)]);
-                cJSON_AddStringToObject(s, "boot", boot[static_cast<int>(dcd->boot)]);
-                cJSON_AddStringToObject(s, "vol", macroman_to_utf8(dcd->volume_name).c_str());
-                cJSON_AddBoolToObject(s, "truncated", dcd->truncated);
+                cJSON_AddStringToObject(s, "kind", kinds[static_cast<int>(volume->kind)]);
+                cJSON_AddStringToObject(s, "fs", fs[static_cast<int>(volume->fileSystem)]);
+                cJSON_AddStringToObject(s, "boot", boot[static_cast<int>(volume->boot)]);
+                std::string name = macroman_to_utf8(volume->name.c_str());
+                cJSON_AddStringToObject(s, "vol", name.c_str());
+                cJSON_AddBoolToObject(s, "truncated", volume->truncated);
             }
             else
             {
-                cJSON_AddStringToObject(s, "kind", dd->is_sector_image() ? "sector" : "moof");
-                cJSON_AddNumberToObject(s, "sides", dd->num_sides());
+                cJSON_AddStringToObject(s, "kind", dd->isSectorImage() ? "sector" : "moof");
+                cJSON_AddNumberToObject(s, "sides", dd->numSides());
             }
 
         }

@@ -10,7 +10,6 @@
 #include "../../include/debug.h"
 #include "bus.h"
 
-#include "mac/floppy.h"
 #include "mac/printer.h"
 #include "mac/modem.h"
 
@@ -44,7 +43,7 @@ public:
     // plain archive name mounts its first image and fans the others out.
     success_is_true fujicore_mount_disk_image_success(uint8_t deviceSlot,
                                                       disk_access_flags_t access_mode) override;
-    macFloppy *bootdisk() { return &_diskDrives[MAC_FLOPPY_SLOT]; }
+    macFloppy *bootdisk() { return diskDrive<macFloppy>(MAC_FLOPPY_SLOT); }
 };
 
 #endif // MACFUJI_H
