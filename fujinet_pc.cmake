@@ -263,7 +263,9 @@ set(SOURCES src/main.cpp
     lib/image/ImageDecoder.h lib/image/ImageDecoder.cpp
     lib/image/image_rom.h
     lib/image/JPEGHeader.h lib/image/JPEGHeader.cpp
+    lib/image/JPEGMarker.h lib/image/JPEGMarker.cpp
     lib/image/JPEGDecoder.h lib/image/JPEGDecoder.cpp
+    lib/image/JPEGReducedDecoder.h lib/image/JPEGReducedDecoder.cpp
     lib/image/PNGDecoder.h lib/image/PNGDecoder.cpp
     lib/image/GIFDecoder.h lib/image/GIFDecoder.cpp
     lib/image/Canvas.h lib/image/Canvas.cpp
@@ -398,6 +400,7 @@ set(SOURCES src/main.cpp
     lib/media/disk/AltairDSK.h lib/media/disk/AltairDSK.cpp
     lib/media/disk/JV1Disk.h lib/media/disk/JV1Disk.cpp
     lib/media/disk/CoCoDSK.h lib/media/disk/CoCoDSK.cpp
+    lib/media/disk/CoCoDMK.h lib/media/disk/CoCoDMK.cpp
     lib/media/disk/DragonVDK.h lib/media/disk/DragonVDK.cpp
 
     lib/media/disk/CoCoCAS.h lib/media/disk/CoCoCAS.cpp

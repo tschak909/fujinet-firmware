@@ -214,6 +214,8 @@ add_library(image_lib STATIC
     ${CMAKE_SOURCE_DIR}/lib/image/PackedRows.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/JPEGDecoder.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/JPEGHeader.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/JPEGMarker.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/JPEGReducedDecoder.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/PNGDecoder.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/PaletteQuantizer.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/Resampler.cpp
@@ -1435,6 +1437,7 @@ if(FUJINET_TARGET STREQUAL "COCO")
     ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/CoCoDSK.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/CoCoDMK.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/DragonVDK.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/CoCoCAS.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/casIndex.cpp
@@ -1470,6 +1473,7 @@ if(FUJINET_TARGET STREQUAL "COCO")
     ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/CoCoDSK.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/CoCoDMK.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/DragonVDK.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/CoCoCAS.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/casIndex.cpp

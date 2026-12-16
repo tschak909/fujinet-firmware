@@ -39,6 +39,9 @@ public:
     const std::vector<uint8_t> &contents() const { return *_image; }
 
     int closes = 0;
+    int reads = 0;
+    // Bytes written since the last flush.
+    size_t unflushed = 0;
     bool usedAfterClose = false;
 
     // A handle opened "rb": every write fails, as it does on a file opened read-only.
@@ -69,6 +72,7 @@ public:
     size_t read(void *ptr, size_t size, size_t n) override
     {
         touch();
+        reads++;
         size_t want = size * n;
         size_t left = _pos < (long)_image->size() ? _image->size() - _pos : 0;
         size_t got = want < left ? want : left;
@@ -88,12 +92,14 @@ public:
             _image->resize(_pos + length);
         memcpy(_image->data() + _pos, ptr, length);
         _pos += length;
+        unflushed += length;
         return n;
     }
 
     int flush() override
     {
         touch();
+        unflushed = 0;
         return 0;
     }
 
