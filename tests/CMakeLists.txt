@@ -143,6 +143,7 @@ add_executable(utils_tests
     UtilsTests.cpp
     ${CMAKE_SOURCE_DIR}/lib/utils/peoples_url_parser.cpp
     ${CMAKE_SOURCE_DIR}/lib/utils/string_utils.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/string_view_utils.cpp
     ${CMAKE_SOURCE_DIR}/lib/utils/utils.cpp
     ${CMAKE_SOURCE_DIR}/lib/utils/U8Char.cpp
     ${CMAKE_SOURCE_DIR}/lib/utils/punycode.cpp
@@ -194,7 +195,7 @@ target_include_directories(fnxml_query_tests PRIVATE
 add_test(NAME fnxml_query_tests COMMAND fnxml_query_tests)
 
 # ------------------------------------------------------------------------------
-# lib/image: the decoders, resampler and the mono and Atari screen formats, checked against
+# lib/image: the decoders, resampler and the indexed screen format, checked against
 # golden packet CRCs. Links alone: no bus, network or config. The golden bytes assume no fused
 # multiply-add, so -ffp-contract=off, as for the library itself.
 # ------------------------------------------------------------------------------
@@ -203,35 +204,36 @@ add_library(image_lib STATIC
     ${CMAKE_SOURCE_DIR}/lib/image/Dither.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/GIFDecoder.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/GrayMap.cpp
-    ${CMAKE_SOURCE_DIR}/lib/image/GrayScreenFormat.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/HardwarePalette.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/ImageConversion.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/ImageDecoder.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/ImageError.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/ImageMemory.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/ImageReader.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/ImageSpec.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/image_formats.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/IndexedFormat.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/IndexedSettings.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/LevelHistogram.cpp
-    ${CMAKE_SOURCE_DIR}/lib/image/MonoFormat.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/PackedRows.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/JPEGDecoder.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/JPEGHeader.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/JPEGMarker.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/JPEGReducedDecoder.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/PictureFit.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/PNGDecoder.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/PaletteQuantizer.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/Resampler.cpp
-    ${CMAKE_SOURCE_DIR}/lib/image/ScreenFormat.cpp
-    ${CMAKE_SOURCE_DIR}/lib/image/ScreenGeometry.cpp
-    ${CMAKE_SOURCE_DIR}/lib/image/atari/AtariGR10Format.cpp
-    ${CMAKE_SOURCE_DIR}/lib/image/atari/AtariGrayFormat.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/SpecSettings.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/SpecText.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/atari/AtariPalette.cpp
-    ${CMAKE_SOURCE_DIR}/lib/image/atari/AtariScreenFormats.cpp
-    ${CMAKE_SOURCE_DIR}/lib/image/atari/AtariThumbFormat.cpp
-    ${CMAKE_SOURCE_DIR}/lib/image/atari/YAILPacket.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/string_view_utils.cpp
 )
 target_include_directories(image_lib PUBLIC
     ${CMAKE_SOURCE_DIR}/include/         # global_types.h
     ${CMAKE_SOURCE_DIR}/lib/image/
     ${CMAKE_SOURCE_DIR}/lib/image/atari/
+    ${CMAKE_SOURCE_DIR}/lib/utils/
 )
 target_compile_options(image_lib PRIVATE -ffp-contract=off)
 target_link_libraries(image_lib PUBLIC tjpgd_fn miniz_fn)
@@ -383,7 +385,7 @@ endif()
 add_test(NAME rawdisk_tests COMMAND rawdisk_tests)
 
 # The MSX-DOS floppy image writer, read back through RawDisk. The templates come from
-# data/msx/ under the working directory, which is the build tree.
+# data/ under the working directory, which is the build tree.
 add_executable(msxdiskimage_tests
     MSXDiskImageTests.cpp
     msxDiskStubs.cpp
@@ -1000,8 +1002,10 @@ if(FUJINET_TARGET STREQUAL "ATARI")
   add_library(sio_network_stubs OBJECT
     sioNetworkStubs.cpp
     channelStubs.cpp
+    ${CMAKE_SOURCE_DIR}/lib/device/NDevice/ImageParser.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/NDevice/NDevice.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/NDevice/NResponseBuffer.cpp
+    ${CMAKE_SOURCE_DIR}/lib/device/NDevice/ParserWorker.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/sio/sioNetwork.cpp
     ${CMAKE_SOURCE_DIR}/lib/utils/peoples_url_parser.cpp
     ${CMAKE_SOURCE_DIR}/lib/utils/string_utils.cpp
@@ -1016,7 +1020,8 @@ if(FUJINET_TARGET STREQUAL "ATARI")
       ${CMAKE_SOURCE_DIR}/lib/compat/strlcpy.c
     )
   endif()
-  target_link_libraries(sio_network_stubs PUBLIC ${MBEDCRYPTO_STATIC_LIB})
+  find_package(Threads REQUIRED) # ParserWorker
+  target_link_libraries(sio_network_stubs PUBLIC ${MBEDCRYPTO_STATIC_LIB} image_lib Threads::Threads)
   if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
     target_include_directories(sio_network_stubs PRIVATE
       ${CMAKE_SOURCE_DIR}/components_pc/libsmb2/include/   # asprintf.h
@@ -1071,10 +1076,11 @@ if(FUJINET_TARGET STREQUAL "ATARI")
   target_link_libraries(sio_network_tests PRIVATE sio_network_stubs)
   add_test(NAME sio_network_tests COMMAND sio_network_tests)
 
-  # Disk images through the real sioDisk: mount, then the READ, PUT, and WRITE
-  # commands the bus hands it, on in-memory ATR images.
+  # Disk images through the real sioDisk: mount, then the commands the bus hands
+  # it, on in-memory images.
   add_executable(sio_disk_tests
     SIODiskTests.cpp
+    SIODiskCommandTests.cpp
     SIOCassetteTests.cpp
     sioDiskStubs.cpp
     hostStubs.cpp
@@ -1168,7 +1174,8 @@ if(FUJINET_TARGET STREQUAL "ATARI")
   add_test(NAME atx_drive_tests COMMAND atx_drive_tests)
 
   # The shared NDevice on its own; ATARI-only only because the stubs are.
-  add_executable(ndevice_tests NDeviceTests.cpp NResponseBufferTests.cpp)
+  add_executable(ndevice_tests NDeviceTests.cpp NResponseBufferTests.cpp ImageParserTests.cpp)
+  target_compile_definitions(ndevice_tests PRIVATE IMAGE_CORPUS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/image_corpus")
   target_link_libraries(ndevice_tests PRIVATE sio_network_stubs)
   add_test(NAME ndevice_tests COMMAND ndevice_tests)
 
@@ -1245,11 +1252,15 @@ if(FUJINET_TARGET STREQUAL "ADAM")
     AdamNetworkReceiveTests.cpp
     adamNetworkReceiveStubs.cpp
     channelStubs.cpp
+    ${CMAKE_SOURCE_DIR}/lib/device/NDevice/ImageParser.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/NDevice/NDevice.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/NDevice/NResponseBuffer.cpp
+    ${CMAKE_SOURCE_DIR}/lib/device/NDevice/ParserWorker.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/adamnet/adamNetwork.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/adamnet/FujiAdamPacket.cpp
   )
+  find_package(Threads REQUIRED)
+  target_link_libraries(adam_network_receive_tests PRIVATE image_lib Threads::Threads)
   target_include_directories(adam_network_receive_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/include/
     ${CMAKE_SOURCE_DIR}/lib/

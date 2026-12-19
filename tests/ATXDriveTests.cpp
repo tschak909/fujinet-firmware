@@ -113,25 +113,26 @@ void remove_image()
 
 } // namespace
 
-TEST_CASE("a mounted ATX reports its density and refuses high speed")
+TEST_CASE("a mounted ATX reports its density and sector count, and refuses high speed")
 {
     struct Expected
     {
         uint8_t density;
+        uint16_t sectorCount;
         uint16_t sectorSize;
         uint8_t driveStatus;
         uint8_t formatTimeout;
     };
     for (Expected expected : {
-             Expected{DENSITY_SINGLE, 128, DISK_DRIVE_STATUS_MOTOR_RUNNING, 0xE0},
-             Expected{DENSITY_MEDIUM, 128, DISK_DRIVE_STATUS_ENHANCED_DENSITY, 0xE0},
-             Expected{DENSITY_DOUBLE, 256, DISK_DRIVE_STATUS_DOUBLE_DENSITY, 0xFE},
+             Expected{DENSITY_SINGLE, 720, 128, DISK_DRIVE_STATUS_MOTOR_RUNNING, 0xE0},
+             Expected{DENSITY_MEDIUM, 1040, 128, DISK_DRIVE_STATUS_ENHANCED_DENSITY, 0xE0},
+             Expected{DENSITY_DOUBLE, 720, 256, DISK_DRIVE_STATUS_DOUBLE_DENSITY, 0xFE},
          })
     {
         CAPTURE(expected.density);
         Drive drive = mount(image(expected.density, {}));
         REQUIRE(drive.media != nullptr);
-        CHECK(drive.media->_disk_num_sectors == 720);
+        CHECK(drive.media->_disk_num_sectors == expected.sectorCount);
         CHECK(drive.media->_disk_sector_size == expected.sectorSize);
         CHECK_FALSE(drive.media->_allow_hsio);
 
@@ -166,6 +167,22 @@ TEST_CASE("a sector reads back its data, a whole sector at a time")
 
     CHECK(drive.read(721, readcount).is_error());
     CHECK(readcount == 0);
+    remove_image();
+}
+
+TEST_CASE("an enhanced-density ATX reads its last sector")
+{
+    std::vector<std::vector<uint8_t>> tracks;
+    for (uint8_t number = 0; number < 40; number++)
+        tracks.push_back(track(number, plainSectors(26, 128)));
+    Drive drive = mount(image(DENSITY_MEDIUM, tracks));
+    REQUIRE(drive.media != nullptr);
+    REQUIRE(drive.media->_disk_num_sectors == 1040);
+
+    uint16_t readcount = 0;
+    REQUIRE(drive.read(1040, readcount).is_success());
+    CHECK(readcount == 128);
+    CHECK(drive.buffer(128) == sectorBytes(26, 128));
     remove_image();
 }
 
@@ -298,6 +315,23 @@ TEST_CASE("an 810 retries a bad sector for three more turns of the disk; a 1050 
     remove_image();
 }
 
+TEST_CASE("an 810 retries a bad sector that ends as the head reaches position 0")
+{
+    std::vector<Sector> sectors = plainSectors(2, 128);
+    sectors[1].status = STATUS_CRC_ERROR;
+    sectors[1].position = UNITS_PER_ROTATION - UNITS_PER_ROTATION / 18;
+    Drive drive = mount(image(DENSITY_SINGLE, {track(0, sectors)}));
+    REQUIRE(drive.media != nullptr);
+
+    uint16_t readcount = 0;
+    uint64_t before = testClock;
+    CHECK(drive.read(2, readcount).is_error());
+    CHECK(drive.controllerStatus() == DISK_CTRL_STATUS_CRC_ERROR);
+    CHECK(testClock - before >= 3 * US_PER_ROTATION);
+    CHECK(testClock - before < 5 * US_PER_ROTATION);
+    remove_image();
+}
+
 TEST_CASE("a weak sector reads back its bytes up to the weak offset, then a repeated value")
 {
     std::vector<Sector> sectors = plainSectors(1, 128);
@@ -327,5 +361,74 @@ TEST_CASE("a track whose data comes before its sector list reads the same")
     uint16_t readcount = 0;
     REQUIRE(drive.read(18, readcount).is_success());
     CHECK(drive.buffer(128) == sectorBytes(18, 128));
+    remove_image();
+}
+
+TEST_CASE("a sector whose data isn't all in the image reads as missing")
+{
+    // The data offset is the second half of a sector's header.
+    constexpr size_t FIRST_SECTOR_START = HEADER_SIZE + RECORD_HEADER_SIZE + TRACK_HEADER_SIZE
+        + CHUNK_HEADER_SIZE + SECTOR_HEADER_SIZE / 2;
+    constexpr size_t DATA_START = RECORD_HEADER_SIZE + TRACK_HEADER_SIZE
+        + CHUNK_HEADER_SIZE + 2 * SECTOR_HEADER_SIZE + CHUNK_HEADER_SIZE;
+    constexpr size_t DATA_SIZE = 2 * 128;
+    for (uint32_t start : {DATA_START + DATA_SIZE - 127, DATA_START + DATA_SIZE,
+                           size_t{0x10000}, size_t{0xFFFFFFFF}})
+    {
+        CAPTURE(start);
+        std::vector<uint8_t> contents = image(DENSITY_SINGLE,
+                                              {track(0, plainSectors(2, 128))});
+        u32le_t field;
+        field = start;
+        memcpy(&contents[FIRST_SECTOR_START], field.bytes, sizeof(field.bytes));
+        Drive drive = mount(contents);
+        REQUIRE(drive.media != nullptr);
+
+        uint16_t readcount = 0;
+        REQUIRE(drive.read(2, readcount).is_success());
+        CHECK(drive.read(1, readcount).is_error());
+        CHECK(drive.controllerStatus() == DISK_CTRL_STATUS_SECTOR_MISSING);
+        CHECK(drive.buffer(128) == sectorBytes(2, 128));
+    }
+    remove_image();
+}
+
+TEST_CASE("a record shorter than its own header ends the image, keeping the tracks before it")
+{
+    constexpr uint16_t HOST_RECORD = 0x0100;
+    for (uint32_t length : {0, 7})
+    {
+        CAPTURE(length);
+        std::vector<uint8_t> record;
+        put32(record, length);
+        put16(record, HOST_RECORD);
+        put16(record, 0);
+        Drive drive = mount(image(DENSITY_SINGLE, {track(0, plainSectors(18, 128)), record,
+                                                   track(1, plainSectors(18, 128))}));
+        REQUIRE(drive.media != nullptr);
+
+        uint16_t readcount = 0;
+        CHECK(drive.read(1, readcount).is_success());
+        CHECK(drive.read(18 + 1, readcount).is_error());
+    }
+    remove_image();
+}
+
+TEST_CASE("a weak chunk before the sector list still makes its sector weak")
+{
+    std::vector<Sector> sectors = plainSectors(1, 128);
+    std::vector<uint8_t> record = track(0, sectors, true);
+    std::vector<uint8_t> weak;
+    putChunk(weak, CHUNK_HEADER_SIZE, 0x10, 0, 64);
+    record.insert(record.begin() + RECORD_HEADER_SIZE + TRACK_HEADER_SIZE + CHUNK_HEADER_SIZE
+                  + sectors[0].data.size(), weak.begin(), weak.end());
+    Drive drive = mount(image(DENSITY_SINGLE, {record}));
+    REQUIRE(drive.media != nullptr);
+
+    uint16_t readcount = 0;
+    REQUIRE(drive.read(1, readcount).is_success());
+    std::vector<uint8_t> data = drive.buffer(128);
+    CHECK(std::equal(data.begin(), data.begin() + 64, sectors[0].data.begin()));
+    CHECK_FALSE(std::equal(data.begin() + 64, data.end(), sectors[0].data.begin() + 64));
     remove_image();
 }

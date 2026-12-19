@@ -1,7 +1,0 @@
-extends: base
-components:
-  serial_port: true
-  emulator_settings: true
-  cpm_settings: true
-tweaks:
-  platform: RS232
