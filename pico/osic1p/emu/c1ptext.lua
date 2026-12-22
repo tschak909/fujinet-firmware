@@ -78,7 +78,7 @@ end
 
 local function dump()
     print("---- screen at " .. string.format("%.2f", now_secs()) .. " s ----")
-    for _, line in ipairs(screen_lines()) do
+    for row, line in ipairs(screen_lines()) do
         print("|" .. line .. "|")
     end
     io.stdout:flush()
@@ -141,7 +141,7 @@ local function parse(line, numbered)
 end
 
 local function find_field(name)
-    for _, port in pairs(machine.ioport.ports) do
+    for tag, port in pairs(machine.ioport.ports) do
         local field = port.fields[name]
         if field then
             return field
@@ -152,7 +152,7 @@ end
 
 -- config lines apply before the machine runs.
 local remaining = {}
-for _, line in ipairs(steps) do
+for idx, line in ipairs(steps) do
     local verb, rest = line:match("^%s*(%S+)%s*(.-)%s*$")
     if verb == "config" then
         local port_tag, field_name, value = rest:match('^(%S+)%s+"(.-)"%s+(%S+)$')

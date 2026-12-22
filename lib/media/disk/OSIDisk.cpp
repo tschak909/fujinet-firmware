@@ -29,7 +29,7 @@ error_is_true OSIDisk::attach()
     size_t cylinders = _size / OSI_TRACK_SIZE;
     if (cylinders > OSI_MAX_CYLINDERS)
         RETURN_ERROR_AS_TRUE();
-    _cylinders = (uint16_t)cylinders;
+    _cylinders = static_cast<uint16_t>(cylinders);
     RETURN_SUCCESS_AS_FALSE();
 }
 

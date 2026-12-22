@@ -22,7 +22,7 @@ namespace
 
 uint8_t pattern(uint32_t block, uint32_t idx)
 {
-    return (uint8_t)(block * 11 + idx);
+    return static_cast<uint8_t>(block * 11 + idx);
 }
 
 FILE *image_file(uint32_t tracks)
