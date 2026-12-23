@@ -2,8 +2,12 @@
 
 #include "CellFormat.h"
 #include "IndexedFormat.h"
+#include "apple/AppleFormat.h"
+#include "msdos/CGAFormat.h"
+#include "msdos/VGAFormat.h"
 #include "tms9918/TMS9918Screen.h"
 #include "zxspectrum/ZXSpectrumScreen.h"
+#include "c64/C64Screen.h"
 #include "string_view_utils.h"
 
 namespace
@@ -27,11 +31,19 @@ const ImageFormatPreset kPresets[] = {
     {"atari-gr15", "size=160,192;pixel=2,1;palette=atari;colors=4", kIndexed, kOpen},
     {"atari-thumb", "size=5,8;pixel=8,5;palette=atari;colors=5;planes=1;dither=none", kIndexed,
      kOpen},
+    {"apple2-hgr", "size=280,192;pixel=55,64", AppleFormat::runHiRes, kLocked},
+    {"apple2-dhgr", "size=140,192;pixel=55,32;palette=apple2", AppleFormat::runDoubleColor,
+     kLocked},
+    {"apple2-dhgr-mono", "size=560,192;pixel=55,128", AppleFormat::runDoubleMono, kLocked},
     {"adam-gr2", "size=256,192;pixel=73,64", run_cells<tms9918_screen>, kLocked},
     {"msx-sc2", "size=256,192;pixel=73,64", run_cells<tms9918_screen>, kLocked},
     {"coco-pmode4", "size=256,192;pixel=55,64", kIndexed, kOpen},
     {"coco3-320", "size=320,200;pixel=137,160;palette=gime;colors=16", kIndexed, kOpen},
     {"zx-scr", "size=256,192;pixel=59,56", run_cells<zx_spectrum_screen>, kLocked},
+    {"c64-hires", "size=320,200;pixel=15,16", run_cells<c64_hires_screen>, kLocked},
+    {"cga", "size=320,200;pixel=55,64", CGAFormat::runColor, kLocked},
+    {"cga-640", "size=640,200;pixel=55,128", CGAFormat::runMono, kLocked},
+    {"vga", "size=320,200;pixel=5,6", run_with<VGAFormat>, kLocked},
 };
 } // namespace
 

@@ -195,6 +195,54 @@ target_include_directories(fnxml_query_tests PRIVATE
 add_test(NAME fnxml_query_tests COMMAND fnxml_query_tests)
 
 # ------------------------------------------------------------------------------
+# lib/fnjson: the text a JSON query returns.
+# ------------------------------------------------------------------------------
+add_executable(fnjson_tests
+    FnJSONTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/fnjson/fnjson.cpp
+    ${CMAKE_SOURCE_DIR}/lib/fntext/fn_sanitize.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/string_utils.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/utils.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/U8Char.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/punycode.cpp
+    ${CMAKE_SOURCE_DIR}/lib/compat/compat_gettimeofday.c
+    ${CMAKE_SOURCE_DIR}/components_pc/cJSON/cJSON.c
+    ${CMAKE_SOURCE_DIR}/components_pc/cJSON/cJSON_Utils.c
+)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+  target_sources(fnjson_tests PRIVATE
+      ${CMAKE_SOURCE_DIR}/lib/compat/strlcpy.c
+      ${CMAKE_SOURCE_DIR}/lib/compat/strlcat.c
+  )
+endif()
+
+target_include_directories(fnjson_tests BEFORE PRIVATE
+    ${CMAKE_SOURCE_DIR}/tests/tcp_harness/    # replaces bus.h
+    ${CMAKE_SOURCE_DIR}/lib/fnjson/
+    ${CMAKE_SOURCE_DIR}/lib/network-protocol/
+    ${CMAKE_SOURCE_DIR}/lib/config/
+    ${CMAKE_SOURCE_DIR}/lib/device/
+    ${CMAKE_SOURCE_DIR}/lib/device/fujiDevice/
+    ${CMAKE_SOURCE_DIR}/lib/device/FujiDiskDrive/
+    ${CMAKE_SOURCE_DIR}/lib/utils/
+    ${CMAKE_SOURCE_DIR}/lib/sam/
+    ${CMAKE_SOURCE_DIR}/lib/compat/
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/components_pc/        # doctest
+    ${CMAKE_SOURCE_DIR}/components_pc/cJSON/
+    ${CMAKE_SOURCE_DIR}/components_pc/libsmb2/include/   # asprintf.h on Windows
+    ${MBEDTLS_INCLUDE_DIR}
+)
+target_compile_definitions(fnjson_tests PRIVATE UNIT_TESTS)
+target_compile_options(fnjson_tests PRIVATE -U${FUJINET_BUILD_PLATFORM})
+target_link_libraries(fnjson_tests PRIVATE ${CRYPTO_LIBS})
+if(WIN32)
+  target_link_libraries(fnjson_tests PRIVATE ws2_32 bcrypt)
+endif()
+
+add_test(NAME fnjson_tests COMMAND fnjson_tests)
+
+# ------------------------------------------------------------------------------
 # lib/image: the decoders, resampler and the indexed screen format, checked against
 # golden packet CRCs. Links alone: no bus, network or config. The golden bytes assume no fused
 # multiply-add, so -ffp-contract=off, as for the library itself.
@@ -211,6 +259,7 @@ add_library(image_lib STATIC
     ${CMAKE_SOURCE_DIR}/lib/image/ImageMemory.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/ImageReader.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/ImageSpec.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/InverseColorMatcher.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/image_formats.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/IndexedFormat.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/IndexedSettings.cpp
@@ -220,6 +269,7 @@ add_library(image_lib STATIC
     ${CMAKE_SOURCE_DIR}/lib/image/JPEGHeader.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/JPEGMarker.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/JPEGReducedDecoder.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/MedianCut.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/CellFormat.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/PictureFit.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/PNGDecoder.cpp
@@ -228,10 +278,19 @@ add_library(image_lib STATIC
     ${CMAKE_SOURCE_DIR}/lib/image/SpecSettings.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/SpecText.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/atari/AtariPalette.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/apple/AppleFormat.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/apple/AppleHiresSink.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/apple/AppleLoresPalette.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/msdos/CGAFormat.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/msdos/CGAPalette.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/msdos/CGARows.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/msdos/VGAFormat.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/tms9918/TMS9918Screen.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/tms9918/TMS9918Palette.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/zxspectrum/ZXSpectrumScreen.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/zxspectrum/ZXSpectrumPalette.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/c64/C64Screen.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/c64/C64Palette.cpp
     ${CMAKE_SOURCE_DIR}/lib/utils/string_view_utils.cpp
 )
 target_include_directories(image_lib PUBLIC
@@ -239,8 +298,11 @@ target_include_directories(image_lib PUBLIC
     ${CMAKE_SOURCE_DIR}/lib/image/
     ${CMAKE_SOURCE_DIR}/lib/image/atari/
     ${CMAKE_SOURCE_DIR}/lib/image/coco/
+    ${CMAKE_SOURCE_DIR}/lib/image/apple/
+    ${CMAKE_SOURCE_DIR}/lib/image/msdos/
     ${CMAKE_SOURCE_DIR}/lib/image/tms9918/
     ${CMAKE_SOURCE_DIR}/lib/image/zxspectrum/
+    ${CMAKE_SOURCE_DIR}/lib/image/c64/
     ${CMAKE_SOURCE_DIR}/lib/utils/
 )
 target_compile_options(image_lib PRIVATE -ffp-contract=off)
@@ -2127,6 +2189,56 @@ if(WIN32)
 endif()
 
 add_test(NAME http_protocol_tests COMMAND http_protocol_tests)
+
+# ------------------------------------------------------------------------------
+# Whose credentials sign the N: S3 requests; http_harness/ records each request.
+# ------------------------------------------------------------------------------
+add_executable(s3_protocol_tests
+    S3ProtocolTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/network-protocol/S3.cpp
+    ${CMAKE_SOURCE_DIR}/lib/network-protocol/FS.cpp
+    ${CMAKE_SOURCE_DIR}/lib/network-protocol/Protocol.cpp
+    ${CMAKE_SOURCE_DIR}/lib/network-protocol/TCP.cpp      # Protocol.cpp casts to it
+    ${CMAKE_SOURCE_DIR}/lib/encoding/hash.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/peoples_url_parser.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/string_utils.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/utils.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/U8Char.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/punycode.cpp
+    ${CMAKE_SOURCE_DIR}/lib/compat/compat_inet.c
+    ${CMAKE_SOURCE_DIR}/lib/compat/compat_gettimeofday.c
+)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+  target_sources(s3_protocol_tests PRIVATE
+      ${CMAKE_SOURCE_DIR}/lib/compat/strlcpy.c
+      ${CMAKE_SOURCE_DIR}/lib/compat/strlcat.c
+  )
+endif()
+
+target_include_directories(s3_protocol_tests BEFORE PRIVATE
+    ${CMAKE_SOURCE_DIR}/tests/http_harness/   # first: replaces mgHttpClient.h
+    ${CMAKE_SOURCE_DIR}/tests/tcp_harness/    # replaces fnTcpClient.h, fnTcpServer.h, bus.h
+    ${CMAKE_SOURCE_DIR}/lib/network-protocol/
+    ${CMAKE_SOURCE_DIR}/lib/config/
+    ${CMAKE_SOURCE_DIR}/lib/device/
+    ${CMAKE_SOURCE_DIR}/lib/device/fujiDevice/
+    ${CMAKE_SOURCE_DIR}/lib/device/FujiDiskDrive/
+    ${CMAKE_SOURCE_DIR}/lib/utils/
+    ${CMAKE_SOURCE_DIR}/lib/sam/
+    ${CMAKE_SOURCE_DIR}/lib/compat/
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/components_pc/        # doctest
+    ${CMAKE_SOURCE_DIR}/components_pc/libsmb2/include/   # asprintf.h on Windows
+    ${MBEDTLS_INCLUDE_DIR}
+)
+target_compile_definitions(s3_protocol_tests PRIVATE UNIT_TESTS)
+target_compile_options(s3_protocol_tests PRIVATE -U${FUJINET_BUILD_PLATFORM})
+target_link_libraries(s3_protocol_tests PRIVATE ${CRYPTO_LIBS})
+if(WIN32)
+  target_link_libraries(s3_protocol_tests PRIVATE ws2_32 bcrypt)
+endif()
+
+add_test(NAME s3_protocol_tests COMMAND s3_protocol_tests)
 
 # ------------------------------------------------------------------------------
 # The N: SMB protocol (lib/network-protocol/SMB.cpp) and FileSystemSMB
