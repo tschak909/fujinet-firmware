@@ -287,6 +287,9 @@ add_library(image_lib STATIC
     ${CMAKE_SOURCE_DIR}/lib/image/msdos/VGAFormat.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/tms9918/TMS9918Screen.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/tms9918/TMS9918Palette.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/v9938/V9938Palette.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/v9938/Screen5Format.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/v9938/Screen8Format.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/zxspectrum/ZXSpectrumScreen.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/zxspectrum/ZXSpectrumPalette.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/c64/C64Screen.cpp
@@ -301,6 +304,7 @@ target_include_directories(image_lib PUBLIC
     ${CMAKE_SOURCE_DIR}/lib/image/apple/
     ${CMAKE_SOURCE_DIR}/lib/image/msdos/
     ${CMAKE_SOURCE_DIR}/lib/image/tms9918/
+    ${CMAKE_SOURCE_DIR}/lib/image/v9938/
     ${CMAKE_SOURCE_DIR}/lib/image/zxspectrum/
     ${CMAKE_SOURCE_DIR}/lib/image/c64/
     ${CMAKE_SOURCE_DIR}/lib/utils/
@@ -1747,11 +1751,15 @@ endif()
 # Disk images through the real iecDrive: mount, then the OPEN, READ, WRITE, and
 # CLOSE the bus hands it on a channel, on in-memory D64 images read through
 # Meatloaf.
+#
+# IECNetworkTests.cpp shares its bus: the reply to a network write.
 # ------------------------------------------------------------------------------
 if(FUJINET_TARGET STREQUAL "IEC")
   add_executable(iec_disk_tests
     IECDiskTests.cpp
     iecDiskStubs.cpp
+    IECNetworkTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/device/iec/iecNetwork.cpp
     channelStubs.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/iec/drive.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/iec/IECFileDevice.cpp
@@ -1797,6 +1805,8 @@ if(FUJINET_TARGET STREQUAL "IEC")
     ${CMAKE_SOURCE_DIR}/lib/device/iec/
     ${CMAKE_SOURCE_DIR}/lib/bus/iec/
     ${CMAKE_SOURCE_DIR}/lib/meatloaf/
+    ${CMAKE_SOURCE_DIR}/lib/device/NDevice/
+    ${CMAKE_SOURCE_DIR}/lib/network-protocol/
     ${CMAKE_SOURCE_DIR}/lib/media/cbm/
     ${CMAKE_SOURCE_DIR}/components_pc/libsmb2/include/   # asprintf.h on Windows
     ${ROM_MOUNT_TEST_INCLUDES}
@@ -2191,11 +2201,13 @@ endif()
 add_test(NAME http_protocol_tests COMMAND http_protocol_tests)
 
 # ------------------------------------------------------------------------------
-# Whose credentials sign the N: S3 requests; http_harness/ records each request.
+# N: S3: whose credentials sign, how listed names decode; http_harness/ records
+# each request.
 # ------------------------------------------------------------------------------
 add_executable(s3_protocol_tests
     S3ProtocolTests.cpp
     ${CMAKE_SOURCE_DIR}/lib/network-protocol/S3.cpp
+    ${CMAKE_SOURCE_DIR}/lib/fntext/fn_sanitize.cpp
     ${CMAKE_SOURCE_DIR}/lib/network-protocol/FS.cpp
     ${CMAKE_SOURCE_DIR}/lib/network-protocol/Protocol.cpp
     ${CMAKE_SOURCE_DIR}/lib/network-protocol/TCP.cpp      # Protocol.cpp casts to it
@@ -2239,6 +2251,58 @@ if(WIN32)
 endif()
 
 add_test(NAME s3_protocol_tests COMMAND s3_protocol_tests)
+
+# ------------------------------------------------------------------------------
+# The events an N: ICAL view lists; http_harness/ serves the feed.
+# ------------------------------------------------------------------------------
+add_executable(ical_protocol_tests
+    ICALProtocolTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/network-protocol/ICAL.cpp
+    ${CMAKE_SOURCE_DIR}/lib/network-protocol/Calendar.cpp
+    ${CMAKE_SOURCE_DIR}/lib/network-protocol/calendar_draft.cpp
+    ${CMAKE_SOURCE_DIR}/lib/network-protocol/FS.cpp
+    ${CMAKE_SOURCE_DIR}/lib/network-protocol/Protocol.cpp
+    ${CMAKE_SOURCE_DIR}/lib/network-protocol/TCP.cpp      # Protocol.cpp casts to it
+    ${CMAKE_SOURCE_DIR}/lib/utils/fn_time.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/peoples_url_parser.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/string_utils.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/utils.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/U8Char.cpp
+    ${CMAKE_SOURCE_DIR}/lib/utils/punycode.cpp
+    ${CMAKE_SOURCE_DIR}/lib/compat/compat_inet.c
+    ${CMAKE_SOURCE_DIR}/lib/compat/compat_gettimeofday.c
+)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+  target_sources(ical_protocol_tests PRIVATE
+      ${CMAKE_SOURCE_DIR}/lib/compat/strlcpy.c
+      ${CMAKE_SOURCE_DIR}/lib/compat/strlcat.c
+  )
+endif()
+
+target_include_directories(ical_protocol_tests BEFORE PRIVATE
+    ${CMAKE_SOURCE_DIR}/tests/http_harness/   # first: replaces mgHttpClient.h
+    ${CMAKE_SOURCE_DIR}/tests/tcp_harness/    # replaces fnTcpClient.h, fnTcpServer.h, bus.h
+    ${CMAKE_SOURCE_DIR}/lib/network-protocol/
+    ${CMAKE_SOURCE_DIR}/lib/config/
+    ${CMAKE_SOURCE_DIR}/lib/device/
+    ${CMAKE_SOURCE_DIR}/lib/device/fujiDevice/
+    ${CMAKE_SOURCE_DIR}/lib/device/FujiDiskDrive/
+    ${CMAKE_SOURCE_DIR}/lib/utils/
+    ${CMAKE_SOURCE_DIR}/lib/sam/
+    ${CMAKE_SOURCE_DIR}/lib/compat/
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/components_pc/        # doctest
+    ${CMAKE_SOURCE_DIR}/components_pc/libsmb2/include/   # asprintf.h on Windows
+    ${MBEDTLS_INCLUDE_DIR}
+)
+target_compile_definitions(ical_protocol_tests PRIVATE UNIT_TESTS)
+target_compile_options(ical_protocol_tests PRIVATE -U${FUJINET_BUILD_PLATFORM})
+target_link_libraries(ical_protocol_tests PRIVATE ${CRYPTO_LIBS})
+if(WIN32)
+  target_link_libraries(ical_protocol_tests PRIVATE ws2_32 bcrypt)
+endif()
+
+add_test(NAME ical_protocol_tests COMMAND ical_protocol_tests)
 
 # ------------------------------------------------------------------------------
 # The N: SMB protocol (lib/network-protocol/SMB.cpp) and FileSystemSMB
