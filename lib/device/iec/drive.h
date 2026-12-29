@@ -43,6 +43,9 @@ class iecChannelHandler
   virtual uint8_t readBufferData()  = 0;
   virtual MStream *getStream() { return nullptr; };
 
+  // forget data read ahead, after the stream has moved
+  void clearBuffer() { m_len = 0; m_ptr = 0; }
+
  protected:
   iecDrive *m_drive;
   uint8_t  *m_data;
@@ -284,6 +287,7 @@ class iecDrive : public FujiDiskDrive
 
  private:
   void set_cwd(std::string path);
+  MStream *getChannelStream(uint8_t channel);
 
   // name a mounted image's handle has in Meatloaf's fnfile:// file system
   std::string mountName() const { return "drive" + std::to_string(m_devnr); }
