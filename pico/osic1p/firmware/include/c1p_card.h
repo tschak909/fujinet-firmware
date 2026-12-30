@@ -2,8 +2,8 @@
  * where a Model 610 would plug in.
  *
  *   $2000-$7FFF  three 8K RAM blocks                      (one enable each)
- *   $C000-$C003  the 610's floppy PIA  \  drives A and B  (floppy enable)
- *   $C010-$C011  the 610's floppy ACIA /  are slots 1-2
+ *   $C000-$C003  the 610's floppy PIA  \  drives A-D      (floppy enable)
+ *   $C010-$C011  the 610's floppy ACIA /  are slots 1-4
  *   $C200-$C203  the FujiBus pipe (fuji_pipe.h)
  *
  * CONTROL (the pipe's +1) also takes the card's settings: a block turned on

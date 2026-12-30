@@ -47,7 +47,7 @@ static void load_track(c1p_disk_t *disk, fuji_tcache_t *cache, uint32_t head)
 {
     uint8_t drive = C1P_HEAD_DRIVE(head);
     uint8_t cyl = C1P_HEAD_CYL(head);
-    if (drive >= C1P_DRIVES || fuji_tcache_geo(cache, drive) != FUJI_TC_GEO_OK)
+    if (fuji_tcache_geo(cache, drive) != FUJI_TC_GEO_OK)
         return;
     uint16_t tracks = cache->drv[drive].tracks;
     if (cyl >= tracks)

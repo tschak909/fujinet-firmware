@@ -171,6 +171,95 @@ static void start(uint8_t **img, int writable)
     run_us(100000);
 }
 
+// OS-65D's select at $29C6 for drive A-D (0-3), then its ready line: true when it's ready.
+static bool select_drive(int drive)
+{
+    poke(0xC000, drive & 1 ? 0x00 : C1P_PA_SELECT_A);
+    port_b = drive & 2 ? 0xDF : 0xFF;
+    poke(0xC002, port_b);
+    uint8_t pins = peek(0xC000);
+    return !(pins & (drive & 1 ? C1P_PA_NOT_READY_B : C1P_PA_NOT_READY_A));
+}
+
+// Drives A-D with a disk where `mask` has a bit, each with its own bytes.
+static void start_four(uint8_t *imgs[4], unsigned mask)
+{
+    bench_start(true);
+    for (int drive = 0; drive < 4; drive++)
+    {
+        imgs[drive] = NULL;
+        if (!((mask >> drive) & 1))
+            continue;
+        imgs[drive] = bench_disk(drive, 40, drive != 3);
+        for (int track = 0; track < 40; track++)
+            packed_track(imgs[drive], track, 20 * drive);
+    }
+    port_b = 0xFF;
+    pia_setup();
+    poke(0xC001, 0x00);
+    poke(0xC000, C1P_PA_SELECT_A);
+    poke(0xC001, 0x04);
+    run_us(100000);
+}
+
+static void test_four_drives(void)
+{
+    uint8_t *imgs[4];
+
+    // The ready lines are the selected pair's, whichever drives hold a disk and
+    // whichever was selected before.
+    for (unsigned mask = 0; mask < 16; mask++)
+    {
+        start_four(imgs, mask);
+        for (int from = 0; from < 4; from++)
+            for (int drive = 0; drive < 4; drive++)
+            {
+                select_drive(from);
+                run_us(100);
+                CHECK_EQ(select_drive(drive), (mask >> drive) & 1);
+                run_us(100);
+                CHECK_EQ(!(peek(0xC000) & (drive & 1 ? C1P_PA_NOT_READY_B : C1P_PA_NOT_READY_A)),
+                         (mask >> drive) & 1);
+            }
+    }
+
+    // Four heads: each stays where its drive left it, over its own disk.
+    static const int cyls[4] = {3, 9, 17, 30};
+    start_four(imgs, 15);
+    for (int drive = 0; drive < 4; drive++)
+    {
+        CHECK(select_drive(drive));
+        run_us(100);
+        CHECK_EQ(peek(0xC000) & C1P_PA_NOT_TRACK0, 0);
+        step_to(0, cyls[drive]);
+        CHECK(peek(0xC000) & C1P_PA_NOT_TRACK0);
+    }
+    for (int drive = 3; drive >= 0; drive--)
+    {
+        CHECK(select_drive(drive));
+        run_us(100);
+        CHECK_EQ(!(peek(0xC000) & C1P_PA_WRITABLE), drive == 3);
+        head_down();
+        CHECK(sector_reads(cyls[drive], 1, 8, 20 * drive));
+    }
+
+    // A write to C lands on C alone; D is write-protected.
+    CHECK(select_drive(2));
+    head_down();
+    CHECK(seek_sector(17, 1));
+    dskwrt(17, 1, 8, 99);
+    CHECK(select_drive(3));
+    head_down();
+    CHECK(seek_sector(30, 1));
+    dskwrt(30, 1, 8, 99);
+    run_us(300000);
+    CHECK(image_track_is(imgs[2], 17, 99));
+    CHECK(image_track_is(imgs[3], 30, 60));
+    for (int drive = 0; drive < 4; drive++)
+        if (drive != 2)
+            CHECK(image_track_is(imgs[drive], 17, 20 * drive));
+}
+
 int main(void)
 {
     uint8_t *img;
@@ -295,6 +384,8 @@ int main(void)
     CHECK(sector_reads(0, 1, 8, 5));
     step_to(0, 7);
     CHECK(sector_reads(7, 1, 8, 5));
+
+    test_four_drives();
 
     fe_reset();
     return check_done("test_disk");

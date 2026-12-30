@@ -21,8 +21,7 @@
 #include "c1p_inline.h"
 #include "fuji_tcache.h"
 
-#define C1P_DRIVES      2 /* A and B; PB5 low picks a C/D pair nobody fits */
-#define C1P_NO_DRIVE    3
+#define C1P_DRIVES      4 /* A-D: PB5 picks the pair, PA6 the drive in it */
 #define C1P_TRACK_BYTES 2304 /* one .65d track */
 #define C1P_BLOCK       256
 #define C1P_BLOCKS      9
@@ -42,17 +41,17 @@
 #define C1P_CHORE_BYTES 8
 
 /* PIA port A, inputs active low */
-#define C1P_PA_NOT_READY_A 0x01
+#define C1P_PA_NOT_READY_A 0x01 /* the pair PB5 picks: A or C */
 #define C1P_PA_NOT_TRACK0  0x02
-#define C1P_PA_NOT_READY_B 0x10
+#define C1P_PA_NOT_READY_B 0x10 /* B or D */
 #define C1P_PA_WRITABLE    0x20
-#define C1P_PA_SELECT_A    0x40 /* an output: 1 = drive A */
+#define C1P_PA_SELECT_A    0x40 /* an output: 1 = drive A or C */
 #define C1P_PA_NOT_INDEX   0x80
 /* PIA port B, outputs */
 #define C1P_PB_READ      0x01 /* 0 = write */
 #define C1P_PB_TO_TRACK0 0x04
 #define C1P_PB_STEP      0x08 /* steps on 1 -> 0 */
-#define C1P_PB_PAIR_AB   0x20
+#define C1P_PB_PAIR_AB   0x20 /* 0 = drives C and D */
 #define C1P_PB_HEAD_UP   0x80 /* 0 = loaded */
 #define C1P_CR_DATA      0x04 /* 0 = the DDR */
 
@@ -150,10 +149,8 @@ C1P_INLINE c1p_rev_t c1p_rev(const c1p_disk_t *disk, uint32_t now)
 
 C1P_INLINE uint8_t c1p_selected(const c1p_disk_t *disk)
 {
-    if (!(disk->port_b & C1P_PB_PAIR_AB))
-        return C1P_NO_DRIVE;
-    bool drive_a = !(disk->ddra & C1P_PA_SELECT_A) || (disk->ora & C1P_PA_SELECT_A);
-    return drive_a ? 0 : 1;
+    bool first = !(disk->ddra & C1P_PA_SELECT_A) || (disk->ora & C1P_PA_SELECT_A);
+    return (uint8_t)((disk->port_b & C1P_PB_PAIR_AB ? 0 : 2) + (first ? 0 : 1));
 }
 
 /* The selected drive has a disk and its track is in buf. */
@@ -161,8 +158,7 @@ C1P_INLINE bool c1p_spinning(const c1p_disk_t *disk)
 {
     uint32_t head = __atomic_load_n(&disk->head, __ATOMIC_ACQUIRE);
     uint8_t drive = C1P_HEAD_DRIVE(head);
-    return drive < C1P_DRIVES &&
-           (__atomic_load_n(&disk->present, __ATOMIC_ACQUIRE) & (1u << drive)) &&
+    return (__atomic_load_n(&disk->present, __ATOMIC_ACQUIRE) & (1u << drive)) &&
            __atomic_load_n(&disk->buf_head, __ATOMIC_ACQUIRE) == head;
 }
 
@@ -207,13 +203,15 @@ C1P_INLINE uint8_t c1p_port_a(const c1p_disk_t *disk, uint32_t now)
     uint8_t wprot = __atomic_load_n(&disk->wprot, __ATOMIC_ACQUIRE);
     uint8_t drive = c1p_selected(disk);
     uint8_t pins = C1P_PA_SELECT_A;
+    if (!(disk->port_b & C1P_PB_PAIR_AB)) // the ready lines are the selected pair's
+        present >>= 2;
     if (!(present & 1))
         pins |= C1P_PA_NOT_READY_A;
     if (!(present & 2))
         pins |= C1P_PA_NOT_READY_B;
-    if (drive >= C1P_DRIVES || disk->cyl[drive] != 0)
+    if (disk->cyl[drive] != 0)
         pins |= C1P_PA_NOT_TRACK0;
-    if (drive >= C1P_DRIVES || !(wprot & (1u << drive)))
+    if (!(wprot & (1u << drive)))
         pins |= C1P_PA_WRITABLE;
     if (!c1p_spinning(disk) || c1p_rev(disk, now).pos >= C1P_HOLE_US)
         pins |= C1P_PA_NOT_INDEX;
@@ -282,7 +280,7 @@ C1P_INLINE void c1p_disk_after_read(c1p_disk_t *disk, uint8_t reg)
 C1P_INLINE void c1p_publish_head(c1p_disk_t *disk)
 {
     uint8_t drive = c1p_selected(disk);
-    uint8_t cyl = drive < C1P_DRIVES ? disk->cyl[drive] : 0;
+    uint8_t cyl = disk->cyl[drive];
     uint32_t key = ((uint32_t)drive << 8) | cyl;
     if (key == disk->head_key)
         return;
@@ -319,7 +317,10 @@ C1P_INLINE void c1p_port_b_changed(c1p_disk_t *disk, uint8_t before, uint32_t no
 {
     uint8_t after = disk->port_b;
     uint8_t drive = c1p_selected(disk);
-    if ((before & C1P_PB_STEP) && !(after & C1P_PB_STEP) && drive < C1P_DRIVES)
+    // A drive selected by the same write takes no step: a set-up that makes port B
+    // outputs before it writes ORB pulls every line low at once.
+    if ((before & C1P_PB_STEP) && !(after & C1P_PB_STEP) &&
+        !((before ^ after) & C1P_PB_PAIR_AB))
     {
         if (after & C1P_PB_TO_TRACK0)
         {

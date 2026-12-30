@@ -11,7 +11,7 @@ The ESP32-S3 side is `BUILD_RS232` with USB host transport, and C1P disks mount 
 
 - $2000-$7FFF, three 8K blocks of RAM in the RP's SRAM;
 - $C000-$C003 and $C010-$C011, the 610's 6820 PIA and 6850 ACIA, playing `.65d` tracks at the
-  drive's bit rate; drives A and B are slots 1 and 2, so the ROM's D boots slot 1;
+  drive's bit rate; drives A-D are slots 1-4, so the ROM's D boots slot 1;
 - $C200-$C203, the FujiBus pipe (`pico/common/include/fuji_pipe.h`) for programs and CONFIG, whose
   CONTROL also takes the card's settings.
 
