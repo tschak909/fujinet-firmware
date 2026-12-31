@@ -10,6 +10,7 @@
 #include "IECBusHandler.h"
 #include "cbm_defines.h"
 #include "../meatloaf/device/fnfile.h"
+#include "../meatloaf/disk/d64.h"
 #include "BlankImage.h"
 #include "romMountStubs.h"
 #include "meat_media.h"
@@ -40,6 +41,16 @@ public:
     using iecDrive::write;
     using iecDrive::close;
     using iecDrive::execute;
+};
+
+// Reaches the header and directory entry writes, which no drive command uses yet.
+class TestD64Stream : public D64MStream
+{
+public:
+    using D64MStream::D64MStream;
+    using MMediaStream::readEntry;
+    using MMediaStream::writeEntry;
+    using MMediaStream::writeHeader;
 };
 
 class CloseRecorder : public TestDrive
@@ -448,6 +459,69 @@ TEST_CASE("saving to a file on a D64 is refused as write-protected")
     CHECK(drive.getStatusCode() == ST_WRITE_PROTECT_ON);
     CHECK(file.contents() == image);
     check_closed_once(drive, file);
+}
+
+TEST_CASE("writing the header of a D64 changes its disk name and nothing else")
+{
+    const std::string name = "NEW NAME        ";
+    auto image = d64_with_files({{"HELLO", make_image(600)}});
+    MemFile file(image);
+    auto container = std::make_shared<FnFileMStream>("header");
+    FnFileMFileSystem::attach("header", &file, "/disk.d64", image.size());
+    REQUIRE(container->open(std::ios_base::in | std::ios_base::out));
+    {
+        TestD64Stream disk(container);
+        memcpy(&disk.header, image.data() + d64_offset(DIRECTORY_TRACK, 0) + 0x90,
+               sizeof(disk.header));
+        memcpy(disk.header.disk_name, name.data(), name.size());
+        CHECK(disk.writeHeader());
+        CHECK(std::string(disk.header.disk_name, name.size()) == name);
+    }
+    FnFileMFileSystem::detach("header");
+
+    memcpy(image.data() + d64_offset(DIRECTORY_TRACK, 0) + 0x90, name.data(), name.size());
+    CHECK(file.contents() == image);
+}
+
+TEST_CASE("writing a directory entry of a D64 changes that entry and nothing else")
+{
+    std::vector<D64File> files;
+    for (const char *name : {"ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT"})
+        files.push_back({name, make_image(100)});
+    auto image = d64_with_files(files);
+
+    // A second directory sector at 18/4, with a ninth file
+    uint8_t *directory = image.data() + d64_offset(DIRECTORY_TRACK, 1);
+    uint8_t *second = image.data() + d64_offset(DIRECTORY_TRACK, 4);
+    memcpy(second, directory, 32);
+    second[0] = 0;
+    second[1] = 0xFF;
+    memcpy(second + 5, "NINE", 4);
+    directory[0] = DIRECTORY_TRACK;
+    directory[1] = 4;
+
+    for (uint16_t index : {1, 2, 8, 9, 0, 17})
+    {
+        CAPTURE(index);
+        const bool exists = index >= 1 && index <= 9;
+        MemFile file(image);
+        auto container = std::make_shared<FnFileMStream>("entry");
+        FnFileMFileSystem::attach("entry", &file, "/disk.d64", image.size());
+        REQUIRE(container->open(std::ios_base::in | std::ios_base::out));
+        {
+            TestD64Stream disk(container);
+            REQUIRE(disk.readEntry(exists ? index : 1));
+            memcpy(disk.entry.filename, "RENAMED", 7);
+            CHECK(disk.writeEntry(index) == exists);
+        }
+        FnFileMFileSystem::detach("entry");
+
+        auto expected = image;
+        if (exists)
+            memcpy(expected.data() + d64_offset(DIRECTORY_TRACK, index == 9 ? 4 : 1) +
+                   (index - 1) % 8 * 32 + 5, "RENAMED", 7);
+        CHECK(file.contents() == expected);
+    }
 }
 
 TEST_CASE("a drive command with missing or bad arguments answers with an error")

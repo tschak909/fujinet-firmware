@@ -1,7 +1,25 @@
+// Meatloaf - A Commodore 64/128 multi-device emulator
+// https://github.com/idolpx/meatloaf
+// Copyright(C) 2020 James Johnston
+//
+// Meatloaf is free software : you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Meatloaf is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Meatloaf. If not, see <http://www.gnu.org/licenses/>.
+
 #include "flash.h"
 
 #include <sys/stat.h>
 #include <unistd.h>
+#include <algorithm>
 #include <sstream>
 #include <iomanip>
 
@@ -63,6 +81,21 @@ bool FlashMFile::pathValid(std::string path)
     }
 
     return true;
+}
+
+// In a URL a '#' ends the path, but here it is part of the file's name
+void FlashMFile::keepHash()
+{
+    std::string filePath = getFilePath(false);
+    filePath.erase(std::min(filePath.find('?'), filePath.size()));
+    if (filePath.find('#') == std::string::npos)
+        return;
+
+    path = filePath;
+    fragment.clear();
+    extension.clear();
+    processName();
+    rebuildUrl();
 }
 
 bool FlashMFile::isDirectory()
@@ -330,6 +363,7 @@ bool FlashMFile::readEntry( std::string filename )
                         // Set filename to this filename
                         Debug_printv( "Found! file[%s] -> entry[%s]", filename.c_str(), entryFilename.c_str() );
                         resetURL(apath.substr(basepath.size()) + "/" + entryFilename);
+                        keepHash();
                         found = true;
                     }
                 }

@@ -1,3 +1,19 @@
+// Meatloaf - A Commodore 64/128 multi-device emulator
+// https://github.com/idolpx/meatloaf
+// Copyright(C) 2020 James Johnston
+//
+// Meatloaf is free software : you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Meatloaf is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Meatloaf. If not, see <http://www.gnu.org/licenses/>.
 
 #include "d64.h"
 
@@ -290,6 +306,10 @@ bool D64MStream::seekEntry( uint16_t index )
             next_track = entry.next_track;
             next_sector = entry.next_sector;
 
+            // The directory ends before the requested entry
+            if (next_track == 0 && sectorOffset > 0)
+                return false;
+
             //Debug_printv("sectorOffset[%d] -> track[%d] sector[%d]", sectorOffset, track, sector);
 
         } while (sectorOffset-- > 0);
@@ -331,10 +351,19 @@ bool D64MStream::readEntry( uint16_t index ) {
     return seekEntry(index);
 }
 bool D64MStream::writeEntry( uint16_t index) {
-    if ( seekEntry(index - 1) ) {
-        return writeContainer((uint8_t*)&entry, sizeof(entry));
-    }
-    return false;
+    // seekEntry() reads the slot into entry, so keep the new one. The first two
+    // bytes of a sector link to the next one: those stay as they are on the disk.
+    Entry updated = entry;
+    resetEntryCounter();
+    if ( !seekEntry(index) )
+        return false;
+    updated.next_track = entry.next_track;
+    updated.next_sector = entry.next_sector;
+    entry = updated;
+
+    if ( !seekSector(track, sector, ((index - 1) % 8) * sizeof(entry)) )
+        return false;
+    return writeContainer((uint8_t*)&entry, sizeof(entry)) == sizeof(entry);
 }
 
 uint16_t D64MStream::blocksFree()
