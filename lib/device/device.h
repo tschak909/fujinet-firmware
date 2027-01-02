@@ -116,27 +116,6 @@ lynxNetStream streamDev;
     macModem *sioR;
 #endif
 
-#ifdef BUILD_S100
-#include "s100spi/disk.h"
-#include "s100spi/s100spiNetwork.h"
-#include "s100spi/modem.h"
-#include "s100spi/printer.h"
-#include "s100spi/printerlist.h"
-#include "s100spi/s100spiFuji.h"
-    s100spiModem *sioR;
-#endif
-
-#ifdef BUILD_CX16
-# include "cx16_i2c/disk.h"
-# include "cx16_i2c/modem.h"
-//# include "cx16_i2c/cx16Network.h"
-# include "cx16_i2c/printer.h"
-# include "cx16_i2c/printerlist.h"
-# include "cx16_i2c/cx16Fuji.h"
-
-    cx16Modem *sioR;
-#endif
-
 #ifdef BUILD_RC2014
 # include "rc2014/disk.h"
 # include "rc2014/rc2014Network.h"

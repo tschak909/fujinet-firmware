@@ -22,11 +22,12 @@ lib/device/FujiDiskDrive the companion MCU)
 lib/device/Cartridge
         |
 lib/fuji                 host slots (fujiHost) and media slots (FujiMediaConfig)
-lib/media/<platform>     disk image formats: one MediaType family per platform, shared IMDImage
+lib/media/<platform>     disk image formats: one MediaType family per platform
 lib/printer-emulator     printer, modem, CP/M and speech emulation used by the devices
 lib/modem-sniffer, lib/runcpm, lib/sam
         |
-lib/FileSystem           FileSystem backends (SD, flash, TNFS, SMB, NFS, FTP, HTTP), FileHandler
+lib/FileSystem           FileSystem backends (SD, flash, TNFS, SMB, NFS, FTP, HTTP, AFP), FileHandler
+lib/afp                  AFP logins, attached volumes and files, over afpfs-ng
 lib/network-protocol     NetworkProtocol adapters created by NetworkProtocolFactory from a URL
 lib/http                 configuration web UI, REST API and HTTP clients (one ESP and one PC server)
         |
@@ -42,8 +43,8 @@ ESP-IDF + components/ + managed_components/    |    POSIX or Win32 + components_
 ## One platform per build
 
 Exactly one `BUILD_*` macro is defined per build: `BUILD_ADAM`, `BUILD_APPLE`, `BUILD_ATARI`,
-`BUILD_COCO`, `BUILD_CX16`, `BUILD_IEC`, `BUILD_LYNX`, `BUILD_MAC`, `BUILD_RC2014`, `BUILD_RS232`
-or `BUILD_S100`. It comes from `build_platform` in the board's
+`BUILD_COCO`, `BUILD_IEC`, `BUILD_LYNX`, `BUILD_MAC`, `BUILD_RC2014` or
+`BUILD_RS232`. It comes from `build_platform` in the board's
 `build-platforms/platformio-<board>.ini` on ESP32, or from `FUJINET_TARGET` in `fujinet_pc.cmake`
 on the host. A few "switchboard" headers turn that macro into a concrete bus, device set and
 media set; everything else is selected by `#ifdef` inside the per-platform files.
@@ -69,7 +70,8 @@ Conventions that follow from this:
 - Command IDs are one enum in [include/fujiCommandID.h](../include/fujiCommandID.h); values
   overlap across device families, so the target device gives a byte its meaning. Device IDs are
   in [include/fujiDeviceID.h](../include/fujiDeviceID.h), with a separate map for ADAM.
-- There is no shared `MediaType` base class. Each `lib/media/<platform>` declares its own.
+- There is no shared `MediaType` base class. A platform that still needs one declares its own
+  in `lib/media/<platform>`.
 
 ## Globals
 
@@ -93,7 +95,6 @@ the owning device or bus.
 | `qrManager` | `QRManager` | qrcode/qrmanager.h | |
 | `hasher` | `Hash` | encoding/hash.h | |
 | `crypto` | `Crypto` | encrypt/crypt.h | WiFi passphrase obfuscation |
-| `DISPLAY` | `Display` | display/display.h | only with `ENABLE_DISPLAY` |
 
 ## ESP vs PC
 
@@ -105,8 +106,8 @@ the owning device or bus.
   (`lib_ldf_mode = off`), so that glob list is the only thing that decides what is built.
 - FujiNet-PC: `fujinet_pc.cmake` lists sources explicitly, with a common set plus one block per
   `FUJINET_TARGET` (`ATARI`, `APPLE`, `COCO`, `RS232`, `LYNX`, `ADAM`). Never compiled on PC:
-  `console`, `display`, `meatloaf`, `http/webdav`, the `iec`, `mac`, `cx16_i2c`,
-  `rc2014bus`, `rc2014sio` and `s100spi` buses with their device and media directories, and
+  `console`, `display`, `meatloaf`, `http/webdav`, the `iec`, `mac`,
+  and `rc2014bus` buses with their device and media directories, and
   `stuffit` and `fn_esp_http_client` except in unit tests.
 - `FileSystem/fnio.h` decides the file API: `fnFile` is the `FileHandler` abstraction for
   `BUILD_ATARI`, `BUILD_APPLE`, `BUILD_COCO`, `BUILD_RS232` and the PC ADAM build, and a plain
@@ -116,6 +117,7 @@ the owning device or bus.
 
 | Directory | Role | Origin | ESP | PC |
 |---|---|---|---|---|
+| [afp/](afp/) | AFP sessions and files over `components/afpfs-ng` | in-house | yes | yes |
 | [bus/](bus/) | wire protocol per bus, `systemBus`, `DaisyChain` | in-house; `bus/iec/` carries the IECDevice library | all | six buses |
 | [clipboard/](clipboard/) | `fnClipboard`, the shared text buffer | in-house | yes | yes |
 | [compat/](compat/) | `strlcpy`, `dirent`, `uname`, `termios2` shims | OpenBSD, MIT | guarded | yes |
@@ -123,7 +125,7 @@ the owning device or bus.
 | [console/](console/) | serial shell behind `ENABLE_CONSOLE` | ESP32Console fork plus cxxopts, improv, uTE | yes | no |
 | [device/](device/) | device behavior per bus and the shared bases | in-house | all | six buses |
 | [devrelay/](devrelay/) | SmartPort-over-SLIP request and response types | in-house | empty | APPLE |
-| [display/](display/) | LED-strip animation behind `ENABLE_DISPLAY` | Meatloaf | yes | no |
+| [display/](display/) | What a board shows of its state: nothing, or the LED strip of `ENABLE_DISPLAY` boards | Meatloaf | yes | header only |
 | [encoding/](encoding/) | `Base64`, `Hash` | in-house | yes | yes |
 | [encrypt/](encrypt/) | `Crypto` passphrase obfuscation | micro-emacs | yes | yes |
 | [FileSystem/](FileSystem/) | `FileSystem` backends and `FileHandler` | in-house | yes | yes |

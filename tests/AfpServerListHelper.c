@@ -5,6 +5,7 @@
 
 #include "AFPTestClient.h"
 #include "dsi.h"
+#include "dsi_protocol.h"
 #include "forklist.h"
 #include "uams_def.h"
 
@@ -168,19 +169,27 @@ unsigned int helper_file_id(struct afp_file_info * file)
 	return file->forkid;
 }
 
-void helper_reap_closed(struct afp_server * server)
+void helper_reap_closed(void)
 {
-	struct addrinfo * address=server->address;
-
 	afp_server_reap_closed();
-	if (!server_still_valid(server)) freeaddrinfo(address);
 }
 
-/* Connects to a port nobody listens on; returns 0 if that failed, as it should.
- * The address of the ended server is freed if the attempt frees the server. */
-int helper_connect_elsewhere(struct afp_server * ended, int port)
+/* As helper_reap_closed(), while a thread still waits for a reply. */
+void helper_reap_with_request(struct afp_server * server)
 {
-	struct addrinfo * address=ended->address;
+	struct dsi_request * request=calloc(1,sizeof(*request));
+
+	server->command_requests=request;
+	helper_reap_closed();
+	/* A server that is freed takes its requests with it. */
+	if (!server_still_valid(server)) return;
+	server->command_requests=NULL;
+	free(request);
+}
+
+/* Connects to a port nobody listens on; returns 0 if that failed, as it should. */
+int helper_connect_elsewhere(int port)
+{
 	struct afp_connection_request request;
 	struct afp_server * found;
 
@@ -189,7 +198,6 @@ int helper_connect_elsewhere(struct afp_server * ended, int port)
 	strncpy(request.url.servername,"127.0.0.1",sizeof(request.url.servername)-1);
 	request.url.port=port;
 	found=afp_server_full_connect(NULL,&request);
-	if (!server_still_valid(ended)) freeaddrinfo(address);
 	return found==NULL ? 0 : -1;
 }
 
@@ -225,4 +233,15 @@ int helper_reply_finds_request(int wait)
 	found=dsi_find_request(&server,request.requestid)==&request;
 	pthread_mutex_destroy(&server.request_queue_mutex);
 	return found;
+}
+
+/* Sends a request on a connection that takes no more data. */
+int helper_send_on_broken_socket(struct afp_server * server)
+{
+	struct dsi_header header;
+
+	shutdown(server->fd,SHUT_WR);
+	dsi_setup_header(server,&header,DSI_DSITickle);
+	return dsi_send(server,(char *) &header,sizeof(header),DSI_DONT_WAIT,
+		DSI_DSITickle,NULL);
 }

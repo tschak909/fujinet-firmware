@@ -4,18 +4,16 @@ set(INCLUDES
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/include/pinmap
 
+    ${CMAKE_SOURCE_DIR}/lib/afp
     ${CMAKE_SOURCE_DIR}/lib/bus
     ${CMAKE_SOURCE_DIR}/lib/bus/adamnet
     ${CMAKE_SOURCE_DIR}/lib/bus/comlynx
-    ${CMAKE_SOURCE_DIR}/lib/bus/cx16_i2c
     ${CMAKE_SOURCE_DIR}/lib/bus/drivewire
     ${CMAKE_SOURCE_DIR}/lib/bus/iec
     ${CMAKE_SOURCE_DIR}/lib/bus/iwm
     ${CMAKE_SOURCE_DIR}/lib/bus/mac
     ${CMAKE_SOURCE_DIR}/lib/bus/rc2014bus
-    ${CMAKE_SOURCE_DIR}/lib/bus/rc2014sio
     ${CMAKE_SOURCE_DIR}/lib/bus/rs232
-    ${CMAKE_SOURCE_DIR}/lib/bus/s100spi
     ${CMAKE_SOURCE_DIR}/lib/bus/sio
 
     ${CMAKE_SOURCE_DIR}/lib/charset
@@ -33,14 +31,12 @@ set(INCLUDES
     ${CMAKE_SOURCE_DIR}/lib/device
     ${CMAKE_SOURCE_DIR}/lib/device/adamnet
     ${CMAKE_SOURCE_DIR}/lib/device/comlynx
-    ${CMAKE_SOURCE_DIR}/lib/device/cx16_i2c
     ${CMAKE_SOURCE_DIR}/lib/device/drivewire
     ${CMAKE_SOURCE_DIR}/lib/device/iec
     ${CMAKE_SOURCE_DIR}/lib/device/iwm
     ${CMAKE_SOURCE_DIR}/lib/device/mac
     ${CMAKE_SOURCE_DIR}/lib/device/rc2014
     ${CMAKE_SOURCE_DIR}/lib/device/rs232
-    ${CMAKE_SOURCE_DIR}/lib/device/s100spi
     ${CMAKE_SOURCE_DIR}/lib/device/sio
     ${CMAKE_SOURCE_DIR}/lib/device/fujiDevice
     ${CMAKE_SOURCE_DIR}/lib/device/NDevice
@@ -97,19 +93,18 @@ set(INCLUDES
 FILE(GLOB_RECURSE SOURCES
     ${CMAKE_SOURCE_DIR}/src/*.cpp
 
+    ${CMAKE_SOURCE_DIR}/lib/afp/*.c
+    ${CMAKE_SOURCE_DIR}/lib/afp/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/adamnet/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/comlynx/*.cpp
-    ${CMAKE_SOURCE_DIR}/lib/bus/cx16_i2c/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/drivewire/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/iec/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/iwm/*.c
     ${CMAKE_SOURCE_DIR}/lib/bus/iwm/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/mac/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/rc2014bus/*.cpp
-    ${CMAKE_SOURCE_DIR}/lib/bus/rc2014sio/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/rs232/*.cpp
-    ${CMAKE_SOURCE_DIR}/lib/bus/s100spi/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/sio/*.cpp
 
     ${CMAKE_SOURCE_DIR}/lib/charset/*.cpp
@@ -126,14 +121,12 @@ FILE(GLOB_RECURSE SOURCES
     ${CMAKE_SOURCE_DIR}/lib/device/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/adamnet/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/comlynx/*.cpp
-    ${CMAKE_SOURCE_DIR}/lib/device/cx16_i2c/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/drivewire/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/iec/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/iwm/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/mac/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/rc2014/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/rs232/*.cpp
-    ${CMAKE_SOURCE_DIR}/lib/device/s100spi/*.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/sio/*.cpp
 
     ${CMAKE_SOURCE_DIR}/lib/devrelay/*.cpp

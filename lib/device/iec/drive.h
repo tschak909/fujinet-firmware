@@ -19,6 +19,7 @@
 #define DRIVE_H
 
 #include "FujiDiskDrive.h"
+#include "display.h"
 #include "../fuji/fujiHost.h"
 
 #include <string>
@@ -161,7 +162,7 @@ class driveMemory
 
       memcpy(data, &ram[addr], len);
       Debug_printv("RAM read %04X:%s", addr, mstr::toHex(data, len).c_str());
-      printf("%s",util_hexdump((const uint8_t *)ram.data(), ram.size()).c_str());
+      Debug_printf("%s",util_hexdump((const uint8_t *)ram.data(), ram.size()).c_str());
       return len;
     }
 
@@ -197,7 +198,7 @@ class driveMemory
       }
       memcpy(&ram[addr], data, len);
       Debug_printv("RAM write %04X:%s [%d]", addr, mstr::toHex(data, len).c_str(), len);
-      printf("%s",util_hexdump((const uint8_t *)ram.data(), ram.size()).c_str());
+      Debug_printf("%s",util_hexdump((const uint8_t *)ram.data(), ram.size()).c_str());
 
       mw_hash = esp_rom_crc16_le(mw_hash, data, len);
     }
@@ -266,6 +267,10 @@ class iecDrive : public FujiDiskDrive
   void    setStatusCode(uint8_t code, uint8_t trk = 0);
   bool    hasError();
 
+  // main.cpp sets this before the bus starts
+  void     setDisplay(Display *display) { m_display = display; }
+  Display *getDisplay() const { return m_display; }
+
   // overriding the IECDevice isActive() function because device_active
   // must be a global variable
   //bool device_active = true;
@@ -320,6 +325,8 @@ class iecDrive : public FujiDiskDrive
   uint64_t  m_timeStart;
 
   driveMemory m_memory;
+  Display     m_noDisplay;
+  Display    *m_display = &m_noDisplay;
 };
 
 #endif // DRIVE_H

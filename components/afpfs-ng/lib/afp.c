@@ -434,6 +434,9 @@ void afp_server_closed_by_peer(struct afp_server * server)
 	struct afp_volume * volume;
 	int idx;
 
+	/* Whoever removes the server shuts its socket down and does the rest. */
+	if (server->being_removed) return;
+
 	for (idx=0;idx<server->num_volumes;idx++) {
 		volume=&server->volumes[idx];
 		if (volume->mounted!=AFP_VOLUME_MOUNTED) continue;
@@ -515,6 +518,7 @@ void afp_free_server(struct afp_server ** sp)
 	if (server->incoming_buffer) free(server->incoming_buffer);
 	if (server->attention_buffer) free(server->attention_buffer);
 	if (volumes) free(volumes);
+	if (server->address) freeaddrinfo(server->address);
 
 	free(server);
 
@@ -585,6 +589,12 @@ struct afp_server * afp_server_init(struct addrinfo * address)
 
 	s->attention_quantum=AFP_DEFAULT_ATTENTION_QUANTUM;
 	s->attention_buffer=malloc(s->attention_quantum);
+	if ((s->incoming_buffer==NULL) || (s->attention_buffer==NULL)) {
+		free(s->incoming_buffer);
+		free(s->attention_buffer);
+		free(s);
+		return NULL;
+	}
 	s->attention_len=0;
 
 	s->connect_state=SERVER_STATE_DISCONNECTED;

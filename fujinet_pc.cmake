@@ -150,7 +150,7 @@ endif()
 set(INCLUDE_DIRS include
     lib/compat lib/config lib/utils lib/hardware lib/clipboard
     lib/FileSystem
-    lib/tcpip lib/ftp lib/TNFSlib lib/telnet lib/fnjson lib/fnhtml lib/fntext lib/fnxml lib/charset
+    lib/tcpip lib/ftp lib/TNFSlib lib/telnet lib/display lib/fnjson lib/fnhtml lib/fntext lib/fnxml lib/charset
     lib/tinyxml2
     lib/image lib/image/atari lib/image/apple lib/image/coco lib/image/msdos lib/image/tms9918
     lib/image/v9938 lib/image/zxspectrum lib/image/c64
@@ -229,6 +229,7 @@ set(SOURCES src/main.cpp
     lib/FileSystem/fnFsNFS.h lib/FileSystem/fnFsNFS.cpp
     lib/FileSystem/fnFsFTP.h lib/FileSystem/fnFsFTP.cpp
     lib/FileSystem/fnFsHTTP.h lib/FileSystem/fnFsHTTP.cpp
+    lib/FileSystem/fnFsAFP.h lib/FileSystem/fnFsAFP.cpp
     lib/FileSystem/fnFile.h lib/FileSystem/fnFile.cpp
     lib/FileSystem/fnFileLocal.h lib/FileSystem/fnFileLocal.cpp
     lib/FileSystem/fnFileTNFS.h lib/FileSystem/fnFileTNFS.cpp
@@ -237,6 +238,7 @@ set(SOURCES src/main.cpp
     lib/FileSystem/fnFileMem.h lib/FileSystem/fnFileMem.cpp
     lib/FileSystem/fnFileHTTP.h lib/FileSystem/fnFileHTTP.cpp
     lib/FileSystem/fnFileFTP.h lib/FileSystem/fnFileFTP.cpp
+    lib/FileSystem/fnFileAFP.h lib/FileSystem/fnFileAFP.cpp
     lib/FileSystem/fnio.h lib/FileSystem/fnio.cpp
     lib/tcpip/fnDNS.h lib/tcpip/fnDNS.cpp
     lib/tcpip/fnUDP.h lib/tcpip/fnUDP.cpp
@@ -270,6 +272,8 @@ set(SOURCES src/main.cpp
     lib/image/image_rom.h
     lib/image/JPEGHeader.h lib/image/JPEGHeader.cpp
     lib/image/JPEGMarker.h lib/image/JPEGMarker.cpp
+    lib/image/EXIFOrientation.h lib/image/EXIFOrientation.cpp
+    lib/image/Orientation.h lib/image/Orientation.cpp
     lib/image/JPEGDecoder.h lib/image/JPEGDecoder.cpp
     lib/image/JPEGReducedDecoder.h lib/image/JPEGReducedDecoder.cpp
     lib/image/PNGDecoder.h lib/image/PNGDecoder.cpp
@@ -385,6 +389,11 @@ set(SOURCES src/main.cpp
     lib/network-protocol/mgWebSocketClient.h lib/network-protocol/mgWebSocketClient.cpp
     lib/network-protocol/SMB.h lib/network-protocol/SMB.cpp
     lib/network-protocol/NFS.h lib/network-protocol/NFS.cpp
+    lib/afp/AFPClient.h lib/afp/AFPClient.cpp
+    lib/afp/AFPSession.h lib/afp/AFPSession.cpp
+    lib/afp/AFPFile.h lib/afp/AFPFile.cpp
+    lib/afp/AFPPath.h lib/afp/AFPPath.cpp
+    lib/network-protocol/AFP.h lib/network-protocol/AFP.cpp
     lib/network-protocol/S3.h lib/network-protocol/S3.cpp
     lib/network-protocol/SSH.h lib/network-protocol/SSH.cpp
     lib/network-protocol/SFTP.h lib/network-protocol/SFTP.cpp
@@ -420,14 +429,13 @@ set(SOURCES src/main.cpp
     lib/device/siocpm.h
     lib/modem-sniffer/modem-sniffer.h lib/modem-sniffer/modem-sniffer.cpp
     lib/media/media.h lib/media/media.cpp lib/media/MediaFormats.h
-    # Matches the ESP builds, which glob lib/media/*.cpp into every target
-    lib/media/IMDImage.h lib/media/IMDImage.cpp
     lib/media/rom/ROMMedia.h lib/media/rom/ROMMedia.cpp
     lib/media/rom/LegacyROMMedia.h lib/media/rom/LegacyROMMedia.cpp
     lib/media/disk/DiskMedia.h lib/media/disk/DiskMedia.cpp
     lib/media/disk/BlockMedia.h lib/media/disk/BlockMedia.cpp
     lib/media/disk/RawDisk.h lib/media/disk/RawDisk.cpp
     lib/media/disk/MSXDiskImage.h lib/media/disk/MSXDiskImage.cpp
+    lib/media/disk/IMDImage.h lib/media/disk/IMDImage.cpp
     lib/media/disk/IMDDisk.h lib/media/disk/IMDDisk.cpp
     lib/media/disk/AltairDSK.h lib/media/disk/AltairDSK.cpp
     lib/media/disk/JV1Disk.h lib/media/disk/JV1Disk.cpp
@@ -484,10 +492,6 @@ if(FUJINET_TARGET STREQUAL "ATARI")
     lib/bus/sio/sio.h lib/bus/sio/sio.cpp
     lib/bus/sio/FujiSIOPacket.h lib/bus/sio/FujiSIOPacket.cpp
     lib/bus/sio/NetSIO.h lib/bus/sio/NetSIO.cpp
-    lib/media/atari/diskType.h lib/media/atari/diskType.cpp
-    lib/media/atari/diskTypeAtr.h lib/media/atari/diskTypeAtr.cpp
-    lib/media/atari/diskTypeAtx.h lib/media/atari/diskTypeAtx.cpp
-    lib/media/atari/diskTypeXex.h lib/media/atari/diskTypeXex.cpp
     lib/media/atari/casTape.h
 
     lib/device/sio/disk.h lib/device/sio/disk.cpp
@@ -1009,7 +1013,21 @@ if(WIN32)
     target_link_libraries(afpfs_fn PUBLIC ws2_32 bcrypt)
 endif()
 
-target_link_libraries(fujinet pthread expat cjson cjson_utils smb2 ssh nfs gumbo_fn tjpgd_fn miniz_fn)
+# lib/afp's C bridge: the only file that sees afpfs-ng's headers. afpfs_fn is
+# linked PRIVATE so those headers stay off everyone else's include path.
+add_library(afp_bridge STATIC ${CMAKE_SOURCE_DIR}/lib/afp/AFPBridge.c)
+target_include_directories(afp_bridge PUBLIC ${CMAKE_SOURCE_DIR}/lib/afp)
+target_link_libraries(afp_bridge PRIVATE afpfs_fn)
+if(WIN32)
+    target_include_directories(afp_bridge BEFORE PRIVATE
+        ${CMAKE_SOURCE_DIR}/components/afpfs-ng/win32
+        ${CMAKE_SOURCE_DIR}/components/afpfs-ng/win32/include
+    )
+    target_compile_options(afp_bridge PRIVATE
+        "SHELL:-include \"${CMAKE_SOURCE_DIR}/components/afpfs-ng/win32/win32_compat.h\"")
+endif()
+
+target_link_libraries(fujinet pthread expat cjson cjson_utils smb2 ssh nfs gumbo_fn tjpgd_fn miniz_fn afp_bridge)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
     target_link_libraries(fujinet ws2_32 bcrypt)

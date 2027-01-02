@@ -122,7 +122,10 @@ struct afp_volume {
 	unsigned int creation_date;
 	unsigned int modification_date;
 	unsigned int backup_date;
-	struct statvfs stat;
+	/* Not a struct statvfs: its counts have 32 bits on macOS. */
+	uint64_t bytes_total;
+	uint64_t bytes_free;
+	unsigned int block_size;
 	unsigned char mounted;
 	char mountpoint[255];
 	struct afp_server * server;
@@ -215,7 +218,7 @@ struct afp_server {
 	int connect_state;
 	/* Set once login has completed; only then may the login be shared. */
 	unsigned char logged_in;
-	/* The server ended the session; afp_server_reap_closed() frees it. */
+	/* The session ended or its connection was lost; afp_server_reap_closed() frees it. */
 	unsigned char closed_by_peer;
 	enum server_type server_type;
 

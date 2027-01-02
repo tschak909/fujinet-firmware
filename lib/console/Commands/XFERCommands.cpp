@@ -18,6 +18,7 @@
 
 #include "../Console.h"
 #include "../Helpers/PWDHelpers.h"
+#include "../LogMute.h"
 
 char *canonicalize_file_name(const char *path);
 
@@ -53,6 +54,8 @@ int rx(int argc, char **argv)
         fprintf(stderr, "rx {filename}\r\n");
         return EXIT_SUCCESS;
     }
+
+    LogMute log_mute;
 
     char filename[PATH_MAX];
     ESP32Console::console_realpath(argv[1], filename);
@@ -115,6 +118,8 @@ int tx(int argc, char **argv)
         return EXIT_SUCCESS;
     }
 
+    LogMute log_mute;
+
     // Get file size
     char filename[PATH_MAX];
     ESP32Console::console_realpath(argv[1], filename);
@@ -147,13 +152,12 @@ int tx(int argc, char **argv)
     // Send size and checksum
     fprintf(stdout, "%d %8x\r\n", size, src_checksum);
 
-    // Send file 256 bytes at a time
+    // Send file 256 bytes at a time, straight to the UART:
+    // stdout would turn each LF into CRLF
+    fflush(stdout);
     while ((bytesRead = fread(buffer, 1, 256, file)) > 0)
     {
-        // print buffer bytes
-        for (int i = 0; i < bytesRead; i++) {
-            fprintf(stdout, "%c", buffer[i]);
-        }
+        uart_write_bytes((uart_port_t)CONSOLE_UART, buffer, bytesRead);
     }
     fclose(file);
 

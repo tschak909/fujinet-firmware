@@ -196,10 +196,8 @@ iecChannelHandlerFile::~iecChannelHandlerFile()
   cps = m_byteCount / (seconds-tseconds);
   Debug_printv("Transport (network/sd) took %0.3f seconds, pure IEC transfers @ %0.2fcps", tseconds, cps);
 
-#ifdef ENABLE_DISPLAY
-    DISPLAY.idle();
-    Debug_printv("Stop Activity");
-#endif
+  m_drive->getDisplay()->idle();
+  Debug_printv("Stop Activity");
 
   delete m_stream;
 }
@@ -240,14 +238,13 @@ uint8_t iecChannelHandlerFile::readBufferData()
   */
     {
       Debug_printv("size[%lu] avail[%lu] pos[%lu]", m_stream->size(), m_stream->available(), m_stream->position());
-      if (m_stream->size() == 0)
+      if (m_stream->size() == 0 && m_stream->position() == 0 && m_stream->eos())
         return ST_FILE_NOT_FOUND;
 
-#ifdef ENABLE_DISPLAY
-      // send progress percentage
-      uint8_t percent = (m_stream->position() * 100) / m_stream->size();
-      DISPLAY.progress = percent;
-#endif
+      if (m_stream->size() > 0)
+        m_drive->getDisplay()->progress(static_cast<uint64_t>(m_stream->position()) * 100 / m_stream->size());
+      else
+        m_drive->getDisplay()->activity(); // a download whose length the server didn't tell
 
       if( m_fixLoadAddress>=0 && m_stream->position()==0 )
         {
@@ -265,7 +262,7 @@ uint8_t iecChannelHandlerFile::readBufferData()
         m_len = 0;
 
       // try to fill buffer
-      while( m_len<BUFFER_SIZE && !m_stream->eos() )
+      while( m_len<BUFFER_SIZE && !m_stream->eos() && !m_stream->error() )
         {
           uint64_t t = GET_TIMESTAMP();
           m_len += m_stream->read(m_data+m_len, BUFFER_SIZE-m_len);
@@ -273,6 +270,10 @@ uint8_t iecChannelHandlerFile::readBufferData()
         }
 
       m_byteCount += m_len;
+
+      // what arrived before the error goes to the computer first
+      if( m_len==0 && m_stream->error() )
+        return ST_DRIVE_NOT_READY;
     }
 
   return ST_OK;
@@ -306,11 +307,8 @@ iecChannelHandlerDir::iecChannelHandlerDir(iecDrive *drive, MFile *dir) : iecCha
   if( fnSDFAT.running() && m_dir->url.size() < 2 )
     m_headers.push_back("DIR SD");
 
-#ifdef ENABLE_DISPLAY
   Debug_printv("Start Activity");
-  DISPLAY.speed = 100;
-  DISPLAY.activity = true;
-#endif
+  m_drive->getDisplay()->activity();
 }
 
 
@@ -318,10 +316,8 @@ iecChannelHandlerDir::~iecChannelHandlerDir()
 {
   delete m_dir;
 
-#ifdef ENABLE_DISPLAY
-    DISPLAY.idle();
-    Debug_printv("Stop Activity");
-#endif
+  m_drive->getDisplay()->idle();
+  Debug_printv("Stop Activity");
 }
 
 
@@ -622,6 +618,8 @@ bool iecDrive::open(uint8_t channel, const char *cname)
       if ( name[0] == '$' )
         name.clear();
 
+      m_display->activity();
+
       // get file
       MFile *f = m_cwd->cd(mstr::toUTF8(name));
 
@@ -720,7 +718,7 @@ bool iecDrive::open(uint8_t channel, const char *cname)
                   Debug_printv("Error: could not get stream for file [%s]", f->url.c_str());
                   setStatusCode(ST_DRIVE_NOT_READY);
                 }
-              else if( (mode == std::ios_base::in) && new_stream->size()==0 && !f->isDirectory() )
+              else if( (mode == std::ios_base::in) && new_stream->size()==0 && new_stream->eos() && !f->isDirectory() )
                 {
                   Debug_printv("Error: file length is zero [%s]", f->url.c_str());
                   delete new_stream;
@@ -801,7 +799,7 @@ uint8_t iecDrive::write(uint8_t channel, uint8_t *data, uint8_t dataLen, bool eo
       if( !m_vdrive->write(channel, data, &n) )
         setStatusCode(ST_VDRIVE);
 
-      if( (m_byteCount+n)/256 > m_byteCount/256 ) { printf("."); fflush(stdout); }
+      if( (m_byteCount+n)/256 > m_byteCount/256 ) { Debug_print("."); }
       m_byteCount += n;
 
       return n;
@@ -830,7 +828,7 @@ uint8_t iecDrive::read(uint8_t channel, uint8_t *data, uint8_t maxDataLen, bool 
       if( !m_vdrive->read(channel, data, &n, eoi) )
         setStatusCode(ST_VDRIVE);
 
-      if( (m_byteCount+n)/256 > m_byteCount/256 ) { printf("."); fflush(stdout); }
+      if( (m_byteCount+n)/256 > m_byteCount/256 ) { Debug_print("."); }
       m_byteCount += n;
 
       return n;
@@ -1051,7 +1049,8 @@ void iecDrive::execute(const char *cmd, uint8_t cmdLen)
                     command = mstr::drop(command, 3); // Drop M-R
                     std::string code = mstr::toHex(command);
                     uint16_t address = (command[0] | command[1] << 8);
-                    uint8_t size = command[2];
+                    // without a count a 1541 reads 1 byte
+                    uint8_t size = command.size() > 2 ? command[2] : 1;
                     Debug_printv("Memory Read [%s]", code.c_str());
                     Debug_printv("address[%04X] size[%d]", address, size);
 
@@ -1391,9 +1390,7 @@ void iecDrive::setStatusCode(uint8_t code, uint8_t trk)
   // clear current status buffer to force a call to getStatus()
   clearStatus();
 
-#ifdef ENABLE_DISPLAY
-  DISPLAY.status( code );
-#endif
+  m_display->status(code);
 }
 
 
@@ -1456,9 +1453,7 @@ void iecDrive::getStatus(char *buffer, uint8_t bufferSize)
   m_statusCode = ST_OK;
   m_statusTrk  = 0;
 
-#ifdef ENABLE_DISPLAY
-  DISPLAY.status( ST_OK );
-#endif
+  m_display->status(ST_OK);
 }
 
 
@@ -1483,10 +1478,8 @@ void iecDrive::reset()
 
   ImageBroker::clear();
 
-#ifdef ENABLE_DISPLAY
-  DISPLAY.idle();
+  m_display->idle();
   Debug_printv("Stop Activity");
-#endif
 
   //DEBUG_MEM_LEAK;
 }

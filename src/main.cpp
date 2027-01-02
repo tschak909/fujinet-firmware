@@ -39,14 +39,18 @@
 
 #include "httpService.h"
 
+#ifdef ENABLE_DISPLAY
+#include "displayLEDs.h"
+static DisplayLEDs display(PIN_LED_RGB, RGB_LED_COUNT);
+#else
+#include "display.h"
+static Display display;
+#endif
+
 #ifdef ENABLE_CONSOLE
 #include "../lib/console/ESP32Console.h"
 using namespace ESP32Console;
-Console console;
-#endif
-
-#ifdef ENABLE_DISPLAY
-#include "display.h"
+Console console(display);
 #endif
 
 #ifndef ESP_PLATFORM
@@ -332,6 +336,9 @@ void main_setup(int argc, char *argv[])
 
 #ifdef BUILD_IEC
 
+    for (int slot = 0; slot < MAX_DISK_DEVICES; slot++)
+        SYSTEM_BUS.theFuji->diskDrive<iecDrive>(slot)->setDisplay(&display);
+
     // Setup IEC Bus
     SYSTEM_BUS.setup();
 
@@ -447,27 +454,6 @@ void main_setup(int argc, char *argv[])
 
 #endif // BUILD_MAC
 
-#ifdef BUILD_CX16
-    theFuji->setup();
-    SYSTEM_BUS.addDevice(theFuji, CX16_DEVICEID_FUJINET); // the FUJINET!
-
-    // Create a new printer object, setting its output depending on whether we have SD or not
-    FileSystem *ptrfs = fnSDFAT.running() ? (FileSystem *)&fnSDFAT : (FileSystem *)&fsFlash;
-    cx16Printer::printer_type ptype = Config.get_printer_type(0);
-    if (ptype == cx16Printer::printer_type::PRINTER_INVALID)
-        ptype = cx16Printer::printer_type::PRINTER_FILE_TRIM;
-
-    Debug_printf("Creating a default printer using %s storage and type %d\r\n", ptrfs->typestring(), ptype);
-
-    cx16Printer *ptr = new cx16Printer(ptrfs, ptype);
-    fnPrinters.set_entry(0, ptr, ptype, Config.get_printer_port(0));
-
-    SYSTEM_BUS.addDevice(ptr, CX16_DEVICEID_PRINTER + fnPrinters.get_port(0)); // P:
-
-    // Go setup SIO
-    SYSTEM_BUS.setup();
-#endif
-
 #ifdef ESP_PLATFORM
   #ifdef DEBUG
     unsigned long endms = fnSystem.millis();
@@ -475,9 +461,7 @@ void main_setup(int argc, char *argv[])
     Debug_printv("Low Heap: %lu",esp_get_free_internal_heap_size());
   #endif // DEBUG
 
-#ifdef ENABLE_DISPLAY
-    DISPLAY.start();
-#endif
+    display.start();
 
 #ifdef ENABLE_CONSOLE
     //Register builtin commands like 'reboot', 'version', or 'meminfo'
@@ -502,13 +486,6 @@ void main_setup(int argc, char *argv[])
     Debug_printf("Setup complete @ %lu (%lums)\n", endms, endms - startms);
 #endif
 }
-
-#ifdef BUILD_S100
-
-// theFuji->setup();
-// SYSTEM_BUS.setup();
-
-#endif /* BUILD_S100*/
 
 // Main high-priority service loop
 void fn_service_loop(void *param)

@@ -2,6 +2,7 @@
 
 #include <cstring>
 #include <cerrno>
+#include <memory>
 #include <stdio.h>
 #include <stdlib.h>
 #include <dirent.h>
@@ -359,7 +360,7 @@ int mount(int argc, char **argv)
     return EXIT_SUCCESS;
 }
 
-int wget(int argc, char **argv)
+static int wget(Display &display, int argc, char **argv)
 {
     if (argc != 2)
     {
@@ -369,10 +370,10 @@ int wget(int argc, char **argv)
 
     std::string pwd = std::string(ESP32Console::console_getpwd());
 
-    auto f = MFSOwner::File(argv[1]);
+    std::unique_ptr<MFile> f(MFSOwner::File(argv[1]));
     if (f != nullptr)
     {
-        auto s = f->getSourceStream();
+        std::unique_ptr<MStream> s(f->getSourceStream());
 
         std::string outfile = pwd;
         outfile += f->name;
@@ -395,7 +396,7 @@ int wget(int argc, char **argv)
             int bytes_read = s->read(bytes, 256);
             if (bytes_read < 1)
             {
-                if (s->available())
+                if (s->available() || (s->size() == 0 && s->error()))
                     fprintf(stdout, "\nError reading '%s'\r", f->name.c_str());
                 break;
             }
@@ -408,10 +409,15 @@ int wget(int argc, char **argv)
             }
 
             // Show percentage complete in stdout
-            uint8_t percent = (s->position() * 100) / s->size();
-#ifdef ENABLE_DISPLAY
-            DISPLAY.progress = percent;
-#endif
+            uint8_t percent = 0;
+            // The size of a chunked download is missing
+            if (s->size() > 0 && s->position() <= s->size())
+            {
+                percent = static_cast<uint64_t>(s->position()) * 100 / s->size();
+                display.progress(percent);
+            }
+            else
+                display.activity();
             fprintf(stdout, "Downloading '%s' %d%% [%lu]\r", f->name.c_str(), percent, s->position());
             count++;
         }
@@ -419,9 +425,7 @@ int wget(int argc, char **argv)
         fprintf(stdout, "\n");
     }
 
-#ifdef ENABLE_DISPLAY
-    DISPLAY.idle();
-#endif
+    display.idle();
 
     return EXIT_SUCCESS;
 }
@@ -483,8 +487,10 @@ namespace ESP32Console::Commands
         return ConsoleCommand("mount", &mount, "Mount url on device id");
     }
 
-    const ConsoleCommand getWgetCommand()
+    const ConsoleCommandD getWgetCommand(Display &display)
     {
-        return ConsoleCommand("wget", &wget, "Download url to file");
+        return ConsoleCommandD(
+            "wget", [&display](int argc, char **argv) { return wget(display, argc, argv); },
+            "Download url to file");
     }
 }

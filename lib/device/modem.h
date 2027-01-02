@@ -21,11 +21,6 @@
 //  extern lynxModem *sioR;
 #endif
 
-#ifdef BUILD_S100
-# include "s100spi/modem.h"
-  extern s100spiModem *sioR;
-#endif
-
 #ifdef NEW_TARGET
 # include "new/modem.h"
 extern adamModem *sioR;
@@ -39,11 +34,6 @@ extern adamModem *sioR;
 #ifdef BUILD_MAC
 #include "mac/modem.h"
   extern macModem *sioR;
-#endif
-
-#ifdef BUILD_CX16
-#include "cx16_i2c/modem.h"
-  extern cx16Modem *sioR;
 #endif
 
 #ifdef BUILD_RC2014

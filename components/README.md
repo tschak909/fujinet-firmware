@@ -11,9 +11,9 @@ every ESP32 target.
 | `expat` | Espressif expat component 2.5.0 | MIT | `lib/network-protocol/HTTP.h`, `lib/webdav/WebDAV.h` | used |
 | `gumbo` | Gumbo HTML5 parser, the Codeberg fork of google/gumbo-parser | Apache-2.0 | backend of `gumbo-query` | used |
 | `gumbo-query` | CSS selectors over Gumbo, patched to build without exceptions and to allocate in PSRAM | MIT | `lib/fnhtml` | used |
-| `libnfs` | libnfs with an `esp32` compatibility layer | LGPL-2.1 | `lib/FileSystem/fnFsNFS.cpp` | used |
-| `libsmb2` | libsmb2 3.0.1, modified locally: `smb2_rename()` replaces an existing target, delete and mkdir close without asking for attributes, and upstream's fixes for `smb2_close()` on a failed connection and the `smb2_parse_url()` and `smb2_connect_share()` leaks | LGPL-2.1 | `lib/FileSystem/fnFsSMB.cpp`, `lib/network-protocol/SMB.cpp` | used |
-| `libssh` | libssh 0.11.3, pared down to the mbedTLS backend with local `libssh/stubs.h` and `libssh/config.h` | LGPL-2.1 | `lib/network-protocol/SSH.h`, `lib/network-protocol/SSHCopyId.cpp` | used |
+| `libnfs` | libnfs with an `esp32` compatibility layer, modified locally: `nfs_read()` moves the file position after a read of the server's maximum size or more | LGPL-2.1 | `lib/FileSystem/fnFsNFS.cpp` | used |
+| `libsmb2` | libsmb2 3.0.1, modified locally: `smb2_rename()` replaces an existing target, delete and mkdir close without asking for attributes, and upstream's fixes for `smb2_rmdir()` on a directory that is not empty or on a file, `smb2_close()` on a failed connection and the `smb2_parse_url()` and `smb2_connect_share()` leaks | LGPL-2.1 | `lib/FileSystem/fnFsSMB.cpp`, `lib/network-protocol/SMB.cpp` | used |
+| `libssh` | libssh 0.11.3, pared down to the mbedTLS backend with local `libssh/stubs.h` and `libssh/config.h`; modified locally: the cipher table in `src/libmbedcrypto.c` is in RTC slow memory, which saves about 7 KB of internal RAM | LGPL-2.1 | `lib/network-protocol/SSH.h`, `lib/network-protocol/SSHCopyId.cpp` | used |
 | `lz4` | LZ4 1.10.0 | BSD-2-Clause | `lib/device/comlynx/disk.cpp` | used |
 | `mdns` | Espressif mDNS 1.8.2 | Apache-2.0 | `lib/hardware/fnWiFi.cpp` | used |
 | `mlff` | Meatloaf File Flasher, idolpx | GPL-3.0 | `lib/hardware/fnSystem.cpp` | used; in-house, not a copy |
@@ -23,7 +23,7 @@ every ESP32 target.
 | `lzma` | LZMA SDK, Igor Pavlov | public domain | required by the `libarchive` wrapper | dependency only |
 | `zstd` | Zstandard 1.5.7 | BSD-3-Clause or GPL-2.0 | required by the `libarchive` wrapper | dependency only |
 | `libarchive` | libarchive 3.9.0dev with an `esp32` compatibility layer | BSD-2-Clause | none in `lib/`, `src/` or `include/` | no consumer |
-| `afpfs-ng` | afpfs-ng 0.8.2, Apple Filing Protocol client, modified locally; `esp32/` holds the ESP32 layer and the portable gcrypt shim, `win32/` the Windows layer | GPL-2.0 | none | no consumer; `fujinet_pc.cmake` also builds it for the host as `afpfs_fn` |
+| `afpfs-ng` | afpfs-ng 0.8.2, Apple Filing Protocol client, modified locally; `esp32/` holds the ESP32 layer and the portable gcrypt shim, `win32/` the Windows layer; `esp32/des.c` is single DES adapted from wpa_supplicant's `src/crypto/des-internal.c`, with the 3DES parts removed and the entry points renamed | GPL-2.0; `esp32/des.c` BSD-3-Clause | `lib/afp/AFPBridge.c` | used; `fujinet_pc.cmake` also builds it for the host as `afpfs_fn` |
 | `fsplib` | FSP v2 protocol client | permissive, see its `COPYING` | none | no consumer |
 | `nlohmann` | nlohmann/json 3.12.0, header-only | MIT | none | no consumer |
 | `sqlite3` | SQLite 3.50.4 with an `esp32` VFS | public domain | none | no consumer |

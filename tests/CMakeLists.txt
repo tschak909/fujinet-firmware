@@ -273,6 +273,8 @@ add_library(image_lib STATIC
     ${CMAKE_SOURCE_DIR}/lib/image/JPEGDecoder.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/JPEGHeader.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/JPEGMarker.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/EXIFOrientation.cpp
+    ${CMAKE_SOURCE_DIR}/lib/image/Orientation.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/JPEGReducedDecoder.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/MedianCut.cpp
     ${CMAKE_SOURCE_DIR}/lib/image/CellFormat.cpp
@@ -394,16 +396,16 @@ target_include_directories(mail_tests PRIVATE
 add_test(NAME mail_tests COMMAND mail_tests)
 
 # ------------------------------------------------------------------------------
-# IMD (ImageDisk) core. Only lib/media and doctest are on the include path, so a
+# IMD (ImageDisk) core. Only lib/media/disk and doctest are on the include path, so a
 # FujiNet or ESP32 header in IMDImage fails this build.
 # ------------------------------------------------------------------------------
 add_executable(imdimage_tests
     IMDImageTests.cpp
-    ${CMAKE_SOURCE_DIR}/lib/media/IMDImage.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/IMDImage.cpp
 )
 
 target_include_directories(imdimage_tests PRIVATE
-    ${CMAKE_SOURCE_DIR}/lib/media/
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/
     ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
 )
 
@@ -522,7 +524,7 @@ add_test(NAME msxdiskimage_tests COMMAND msxdiskimage_tests
 add_executable(imddisk_tests
     IMDDiskTests.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/media.cpp
-    ${CMAKE_SOURCE_DIR}/lib/media/IMDImage.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/IMDImage.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/IMDDisk.cpp
@@ -1147,6 +1149,17 @@ add_test(
             ${CMAKE_SOURCE_DIR}/lib/media
 )
 
+# ------------------------------------------------------------------------------
+# Policy check: no two headers the firmware can include have names that differ
+# only in case. A disk that ignores case, as on macOS, can find the wrong one.
+# ------------------------------------------------------------------------------
+add_test(
+    NAME no_header_case_clashes
+    COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/check_header_case.py
+            ${CMAKE_SOURCE_DIR}
+)
+
 if(FUJINET_TARGET STREQUAL "ATARI")
   # sioNetwork and NDevice with stubs for what they pull in, other than the URL
   # and path helpers, shared by the DSTATS test, the sioNetwork command tests and
@@ -1290,6 +1303,7 @@ if(FUJINET_TARGET STREQUAL "ATARI")
     ${CMAKE_SOURCE_DIR}/lib/device/NDevice/
     ${CMAKE_SOURCE_DIR}/lib/task/
     ${CMAKE_SOURCE_DIR}/lib/device/fujiDevice/
+    ${CMAKE_SOURCE_DIR}/lib/afp/
     ${CMAKE_SOURCE_DIR}/lib/device/FujiDiskDrive/
     ${CMAKE_SOURCE_DIR}/lib/hardware/
     ${CMAKE_SOURCE_DIR}/lib/tcpip/
@@ -1557,6 +1571,7 @@ set(ROM_MOUNT_TEST_INCLUDES
   ${CMAKE_SOURCE_DIR}/lib/device/NDevice/
   ${CMAKE_SOURCE_DIR}/lib/task/
   ${CMAKE_SOURCE_DIR}/lib/device/fujiDevice/
+  ${CMAKE_SOURCE_DIR}/lib/afp/
   ${CMAKE_SOURCE_DIR}/lib/device/FujiDiskDrive/
   ${CMAKE_SOURCE_DIR}/lib/hardware/
   ${CMAKE_SOURCE_DIR}/lib/sam/
@@ -1680,7 +1695,7 @@ if(FUJINET_TARGET STREQUAL "RS232")
     ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFileLocal.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/Cartridge/Cartridge.cpp
     ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFile.cpp
-    ${CMAKE_SOURCE_DIR}/lib/media/IMDImage.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/IMDImage.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/RawDisk.cpp
@@ -1751,7 +1766,7 @@ if(FUJINET_TARGET STREQUAL "RS232")
     ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFsSPIFFS.cpp
     ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFileLocal.cpp
     ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFile.cpp
-    ${CMAKE_SOURCE_DIR}/lib/media/IMDImage.cpp
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/IMDImage.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/DiskMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/BlockMedia.cpp
     ${CMAKE_SOURCE_DIR}/lib/media/disk/RawDisk.cpp
@@ -1772,13 +1787,59 @@ if(FUJINET_TARGET STREQUAL "RS232")
   target_include_directories(rs232_disk_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/lib/device/rs232/
     ${CMAKE_SOURCE_DIR}/lib/bus/rs232/
-    ${CMAKE_SOURCE_DIR}/lib/media/rs232/
+    ${CMAKE_SOURCE_DIR}/lib/media/disk/
     ${ROM_MOUNT_TEST_INCLUDES}
   )
   if(WIN32)
     target_link_libraries(rs232_disk_tests PRIVATE ws2_32)
   endif()
   add_test(NAME rs232_disk_tests COMMAND rs232_disk_tests)
+
+  # WRITE packets through the real rs232Printer. It creates each of its
+  # emulators by name, so all of them link here.
+  add_executable(rs232_printer_tests
+    RS232PrinterTests.cpp
+    romMountStubs.cpp
+    channelStubs.cpp
+    ${CMAKE_SOURCE_DIR}/lib/device/rs232/printer.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/printer_emulator.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/file_printer.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/html_printer.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/pdf_printer.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/png_printer.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/svg_plotter.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/atari_820.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/atari_822.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/atari_825.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/atari_1020.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/atari_1025.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/atari_1027.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/atari_1029.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/atari_xmm801.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/atari_xdm121.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/epson_80.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/okimate_10.cpp
+    ${CMAKE_SOURCE_DIR}/lib/printer-emulator/heathkit_h25.cpp
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFS.cpp
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnDirCache.cpp
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFsSPIFFS.cpp
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFsSD.cpp
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFileLocal.cpp
+    ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFile.cpp
+    ${CMAKE_SOURCE_DIR}/lib/bus/DaisyChain.cpp
+  )
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    target_sources(rs232_printer_tests PRIVATE
+        ${CMAKE_SOURCE_DIR}/lib/compat/strlcpy.c
+        ${CMAKE_SOURCE_DIR}/lib/compat/strlcat.c
+    )
+  endif()
+  target_compile_definitions(rs232_printer_tests PRIVATE UNIT_TESTS FLASH_SPIFFS)
+  target_include_directories(rs232_printer_tests PRIVATE ${ROM_MOUNT_TEST_INCLUDES})
+  if(WIN32)
+    target_link_libraries(rs232_printer_tests PRIVATE ws2_32)
+  endif()
+  add_test(NAME rs232_printer_tests COMMAND rs232_printer_tests)
 endif()
 
 # ------------------------------------------------------------------------------
@@ -1828,6 +1889,9 @@ endif()
 # Meatloaf.
 #
 # IECNetworkTests.cpp shares its bus: the reply to a network write.
+#
+# HTTPMStreamTests.cpp adds Meatloaf's HTTP file system, over a stand-in for
+# ESP-IDF's HTTP client.
 # ------------------------------------------------------------------------------
 if(FUJINET_TARGET STREQUAL "IEC")
   add_executable(iec_disk_tests
@@ -1839,6 +1903,8 @@ if(FUJINET_TARGET STREQUAL "IEC")
     ${CMAKE_SOURCE_DIR}/lib/device/iec/iecNetwork.cpp
     channelStubs.cpp
     IECSaveTests.cpp
+    HTTPMStreamTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/meatloaf/network/http.cpp
     ${CMAKE_SOURCE_DIR}/lib/device/iec/drive.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/iec/IECFileDevice.cpp
     ${CMAKE_SOURCE_DIR}/lib/bus/iec/IECDevice.cpp
@@ -1880,9 +1946,11 @@ if(FUJINET_TARGET STREQUAL "IEC")
   endif()
   target_compile_definitions(iec_disk_tests PRIVATE UNIT_TESTS)
   target_include_directories(iec_disk_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/tests/http_client_stubs/
     ${CMAKE_SOURCE_DIR}/lib/device/iec/
     ${CMAKE_SOURCE_DIR}/lib/bus/iec/
     ${CMAKE_SOURCE_DIR}/lib/meatloaf/
+    ${CMAKE_SOURCE_DIR}/lib/display/
     ${CMAKE_SOURCE_DIR}/lib/device/NDevice/
     ${CMAKE_SOURCE_DIR}/lib/task/
     ${CMAKE_SOURCE_DIR}/lib/network-protocol/
@@ -1895,6 +1963,24 @@ if(FUJINET_TARGET STREQUAL "IEC")
     target_link_libraries(iec_disk_tests PRIVATE ws2_32)
   endif()
   add_test(NAME iec_disk_tests COMMAND iec_disk_tests)
+
+  # The bus handler on simulated lines, which IECBusLines.h puts in place of IEChost.h
+  add_executable(iec_bus_lines_tests
+    IECBusLinesTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/bus/iec/IECBusHandler.cpp
+    ${CMAKE_SOURCE_DIR}/lib/bus/iec/IECDevice.cpp
+  )
+  target_compile_options(iec_bus_lines_tests PRIVATE
+    "SHELL:-include ${CMAKE_SOURCE_DIR}/tests/IECBusLines.h"
+  )
+  target_include_directories(iec_bus_lines_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/components_pc/
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/lib/
+    ${CMAKE_SOURCE_DIR}/lib/bus/
+    ${CMAKE_SOURCE_DIR}/lib/bus/iec/
+  )
+  add_test(NAME iec_bus_lines_tests COMMAND iec_bus_lines_tests)
 endif()
 
 # ------------------------------------------------------------------------------
@@ -2001,6 +2087,20 @@ if(UNIX)
       --sysroot "${CMAKE_OSX_SYSROOT}")
   set_tests_properties(webdav_transfer_tests PROPERTIES TIMEOUT 300)
 endif()
+
+# What the LED strip shows, over a stand-in for Espressif's led_strip component.
+add_executable(display_leds_tests
+    DisplayLEDsTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/display/displayLEDs.cpp
+)
+target_compile_definitions(display_leds_tests PRIVATE UNIT_TESTS)
+target_include_directories(display_leds_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/tests/display_stubs/
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/lib/display/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+add_test(NAME display_leds_tests COMMAND display_leds_tests)
 
 # The Apple II and Macintosh GCR encoding, checked against a separate decoder.
 add_executable(apple_gcr_codec_tests
@@ -2112,12 +2212,15 @@ target_include_directories(afp_login_error_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
 )
 target_link_libraries(afp_login_error_tests PRIVATE afpfs_fn)
+set_property(TARGET afp_login_error_tests PROPERTY C_STANDARD 17) # as afpfs_fn, whose afp.c the helper compiles
 if(WIN32)
   # The helpers read the library's own headers, so they need the same shims.
   set_source_files_properties(AFPLoginErrorHelper.c AFPTestClient.c PROPERTIES
       INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/components/afpfs-ng/win32;${CMAKE_SOURCE_DIR}/components/afpfs-ng/win32/include"
       COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/components/afpfs-ng/win32/win32_compat.h"
   )
+  # utils.h, which afp.c includes, has its own min() and max()
+  target_compile_definitions(afp_login_error_tests PRIVATE NOMINMAX)
 endif()
 add_test(NAME afp_login_error_tests COMMAND afp_login_error_tests)
 set_tests_properties(afp_login_error_tests PROPERTIES TIMEOUT 60)
@@ -2147,6 +2250,26 @@ if(NOT WIN32)
   set_tests_properties(afp_event_loop_tests PROPERTIES TIMEOUT 60)
 endif()
 
+# Threads waiting for afpfs-ng's event loop to start.
+add_executable(afp_loop_start_tests
+    AFPLoopStartTests.cpp
+    AFPTestClient.c
+)
+target_include_directories(afp_loop_start_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/components/afpfs-ng/lib/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+target_link_libraries(afp_loop_start_tests PRIVATE afpfs_fn)
+if(WIN32)
+  # The helper reads the library's own headers, so it needs the same shims.
+  set_source_files_properties(AFPTestClient.c PROPERTIES
+      INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/components/afpfs-ng/win32;${CMAKE_SOURCE_DIR}/components/afpfs-ng/win32/include"
+      COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/components/afpfs-ng/win32/win32_compat.h"
+  )
+endif()
+add_test(NAME afp_loop_start_tests COMMAND afp_loop_start_tests)
+set_tests_properties(afp_loop_start_tests PROPERTIES TIMEOUT 60)
+
 # afpfs-ng socket wrappers: errors through errno, no SIGPIPE.
 add_executable(afp_socket_tests AfpSocketTests.cpp)
 target_include_directories(afp_socket_tests PRIVATE
@@ -2174,6 +2297,32 @@ foreach(copy components components_pc)
     target_compile_definitions(smb_close_tests_${copy} PRIVATE WIN32_LEAN_AND_MEAN)
   endif()
   add_test(NAME smb_close_tests_${copy} COMMAND smb_close_tests_${copy})
+endforeach()
+
+# What libsmb2 sends to remove a directory, in the ESP32 and the PC copy.
+# SmbRmdirFake.c compiles libsmb2.c itself. MinGW can't compile all of the ESP32 copy.
+set(smb_copies components_pc)
+if(NOT WIN32)
+  list(APPEND smb_copies components)
+endif()
+foreach(copy ${smb_copies})
+  file(GLOB smb_sources ${CMAKE_SOURCE_DIR}/${copy}/libsmb2/lib/*.c)
+  list(FILTER smb_sources EXCLUDE REGEX "/(libsmb2|aes128ccm-test)\\.c$")
+  set_source_files_properties(${smb_sources} PROPERTIES COMPILE_OPTIONS -w) # third-party code
+  add_executable(smb_rmdir_tests_${copy} SmbRmdirTests.cpp SmbRmdirFake.c ${smb_sources})
+  target_include_directories(smb_rmdir_tests_${copy} PRIVATE
+      ${CMAKE_SOURCE_DIR}/${copy}/libsmb2/lib/
+      ${CMAKE_SOURCE_DIR}/${copy}/libsmb2/include/
+      ${CMAKE_SOURCE_DIR}/${copy}/libsmb2/include/smb2/
+      ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+      $<TARGET_PROPERTY:smb2,INCLUDE_DIRECTORIES>
+  )
+  # The library's own settings, as found for this computer
+  target_compile_definitions(smb_rmdir_tests_${copy} PRIVATE $<TARGET_PROPERTY:smb2,COMPILE_DEFINITIONS>)
+  if(WIN32)
+    target_link_libraries(smb_rmdir_tests_${copy} PRIVATE ws2_32)
+  endif()
+  add_test(NAME smb_rmdir_tests_${copy} COMMAND smb_rmdir_tests_${copy})
 endforeach()
 
 # What afpfs-ng leaves open after an error, over a loopback socket.
@@ -2208,6 +2357,37 @@ target_include_directories(afp_server_match_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
 )
 add_test(NAME afp_server_match_tests COMMAND afp_server_match_tests)
+
+# afpfs-ng's protocol code, built so that a misaligned access stops the program.
+set(AFP_PROTOCOL_SOURCES ${CMAKE_SOURCE_DIR}/components/afpfs-ng/lib/utils.c)
+foreach(name attr desktop directory files fork login map replyblock server session volume)
+  list(APPEND AFP_PROTOCOL_SOURCES ${CMAKE_SOURCE_DIR}/components/afpfs-ng/lib/proto_${name}.c)
+endforeach()
+add_executable(afp_alignment_tests
+    AFPAlignmentTests.cpp
+    AFPAlignmentHelper.c
+    AFPTestClient.c
+    ${AFP_PROTOCOL_SOURCES}
+)
+set_property(TARGET afp_alignment_tests PROPERTY C_STANDARD 17) # as afpfs_fn
+target_include_directories(afp_alignment_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/components/afpfs-ng/lib/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+target_link_libraries(afp_alignment_tests PRIVATE afpfs_fn)
+# A trap needs no sanitizer library, which MinGW lacks.
+set(AFP_ALIGNMENT_OPTIONS -w -fsanitize=alignment -fsanitize-undefined-trap-on-error)
+if(WIN32)
+  # The helpers and the library read its own headers, so they need the same shims.
+  set_source_files_properties(AFPAlignmentHelper.c AFPTestClient.c ${AFP_PROTOCOL_SOURCES} PROPERTIES
+      INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/components/afpfs-ng/win32;${CMAKE_SOURCE_DIR}/components/afpfs-ng/win32/include"
+      COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/components/afpfs-ng/win32/win32_compat.h"
+  )
+endif()
+set_property(SOURCE ${AFP_PROTOCOL_SOURCES} APPEND PROPERTY COMPILE_OPTIONS ${AFP_ALIGNMENT_OPTIONS})
+add_test(NAME afp_alignment_tests COMMAND afp_alignment_tests)
+set_tests_properties(afp_alignment_tests PROPERTIES TIMEOUT 60)
 
 # afpfs-ng operations below a folder that does not exist, over a loopback socket.
 add_executable(afp_missing_parent_tests
@@ -2296,6 +2476,200 @@ if(WIN32)
 endif()
 add_test(NAME afp_write_tests COMMAND afp_write_tests)
 set_tests_properties(afp_write_tests PROPERTIES TIMEOUT 60)
+
+# AFPSession's use counting, against a fake bridge defined in the test.
+# UNIT_TESTS keeps debug.h from pulling in utils.h, which is not linked here.
+add_executable(afp_session_tests
+    AFPSessionTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/afp/AFPClient.cpp
+    ${CMAKE_SOURCE_DIR}/lib/afp/AFPSession.cpp
+)
+target_compile_definitions(afp_session_tests PRIVATE UNIT_TESTS)
+target_include_directories(afp_session_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/lib/afp/
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+target_link_libraries(afp_session_tests PRIVATE pthread)
+add_test(NAME afp_session_tests COMMAND afp_session_tests)
+
+# AFPFile and the directory functions, against the same fake bridge.
+add_executable(afp_file_tests
+    AFPFileTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/afp/AFPClient.cpp
+    ${CMAKE_SOURCE_DIR}/lib/afp/AFPSession.cpp
+    ${CMAKE_SOURCE_DIR}/lib/afp/AFPFile.cpp
+)
+target_compile_definitions(afp_file_tests PRIVATE UNIT_TESTS)
+target_include_directories(afp_file_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/lib/afp/
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+target_link_libraries(afp_file_tests PRIVATE pthread)
+add_test(NAME afp_file_tests COMMAND afp_file_tests)
+
+# The C bridge over the real library, against a server on a loopback socket.
+add_executable(afp_bridge_tests
+    AFPBridgeTests.cpp
+    AFPBridgeHelper.c
+    AFPTestClient.c
+)
+target_include_directories(afp_bridge_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/components/afpfs-ng/lib/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+target_link_libraries(afp_bridge_tests PRIVATE afp_bridge afpfs_fn)
+if(WIN32)
+  # The helpers read the library's own headers, so they need the same shims.
+  set_source_files_properties(AFPBridgeHelper.c AFPTestClient.c PROPERTIES
+      INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/components/afpfs-ng/win32;${CMAKE_SOURCE_DIR}/components/afpfs-ng/win32/include"
+      COMPILE_OPTIONS "-include;${CMAKE_SOURCE_DIR}/components/afpfs-ng/win32/win32_compat.h"
+  )
+endif()
+add_test(NAME afp_bridge_tests COMMAND afp_bridge_tests)
+set_tests_properties(afp_bridge_tests PROPERTIES TIMEOUT 60)
+
+# Starting the library and logging in through the C bridge. The bridge has to be
+# the library's only client, so this does without AFPTestClient.c.
+add_executable(afp_bridge_login_tests AFPBridgeLoginTests.cpp)
+target_include_directories(afp_bridge_login_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/components/afpfs-ng/lib/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+target_link_libraries(afp_bridge_login_tests PRIVATE afp_bridge afpfs_fn)
+add_test(NAME afp_bridge_login_tests COMMAND afp_bridge_login_tests)
+set_tests_properties(afp_bridge_login_tests PROPERTIES TIMEOUT 60)
+
+# AFPSession over the real bridge and a real server. Skips unless AFP_TEST_HOST
+# is set in the environment.
+add_executable(afp_session_live_tests
+    AFPSessionLiveTests.cpp
+    ${CMAKE_SOURCE_DIR}/lib/afp/AFPClient.cpp
+    ${CMAKE_SOURCE_DIR}/lib/afp/AFPSession.cpp
+    ${CMAKE_SOURCE_DIR}/lib/afp/AFPFile.cpp
+)
+target_compile_definitions(afp_session_live_tests PRIVATE UNIT_TESTS)
+target_include_directories(afp_session_live_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/include/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+target_link_libraries(afp_session_live_tests PRIVATE afp_bridge pthread)
+add_test(NAME afp_session_live_tests COMMAND afp_session_live_tests)
+set_tests_properties(afp_session_live_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
+add_executable(afp_path_tests AFPPathTests.cpp ${CMAKE_SOURCE_DIR}/lib/afp/AFPPath.cpp)
+target_include_directories(afp_path_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/lib/afp/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+)
+add_test(NAME afp_path_tests COMMAND afp_path_tests)
+
+# The N: device's AFP scheme: once against the fake bridge, and once against a
+# real server, which skips unless AFP_TEST_HOST is set in the environment.
+add_executable(afp_protocol_tests AFPProtocolTests.cpp)
+add_executable(afp_protocol_live_tests AFPProtocolLiveTests.cpp)
+foreach(test afp_protocol_tests afp_protocol_live_tests)
+  target_sources(${test} PRIVATE
+      ${CMAKE_SOURCE_DIR}/lib/network-protocol/AFP.cpp
+      ${CMAKE_SOURCE_DIR}/lib/network-protocol/FS.cpp
+      ${CMAKE_SOURCE_DIR}/lib/network-protocol/Protocol.cpp
+      ${CMAKE_SOURCE_DIR}/lib/network-protocol/TCP.cpp      # Protocol.cpp casts to it
+      ${CMAKE_SOURCE_DIR}/lib/afp/AFPClient.cpp
+      ${CMAKE_SOURCE_DIR}/lib/afp/AFPSession.cpp
+      ${CMAKE_SOURCE_DIR}/lib/afp/AFPFile.cpp
+      ${CMAKE_SOURCE_DIR}/lib/afp/AFPPath.cpp
+      ${CMAKE_SOURCE_DIR}/lib/utils/peoples_url_parser.cpp
+      ${CMAKE_SOURCE_DIR}/lib/utils/string_utils.cpp
+      ${CMAKE_SOURCE_DIR}/lib/utils/utils.cpp
+      ${CMAKE_SOURCE_DIR}/lib/utils/U8Char.cpp
+      ${CMAKE_SOURCE_DIR}/lib/utils/punycode.cpp
+      ${CMAKE_SOURCE_DIR}/lib/compat/compat_inet.c
+      ${CMAKE_SOURCE_DIR}/lib/compat/compat_gettimeofday.c
+  )
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    target_sources(${test} PRIVATE
+        ${CMAKE_SOURCE_DIR}/lib/compat/strlcpy.c
+        ${CMAKE_SOURCE_DIR}/lib/compat/strlcat.c
+    )
+  endif()
+  target_include_directories(${test} BEFORE PRIVATE
+      ${CMAKE_SOURCE_DIR}/tests/tcp_harness/    # first: replaces fnTcpClient.h, fnTcpServer.h, bus.h
+      ${CMAKE_CURRENT_SOURCE_DIR}
+      ${CMAKE_SOURCE_DIR}/lib/network-protocol/
+      ${CMAKE_SOURCE_DIR}/lib/afp/
+      ${CMAKE_SOURCE_DIR}/lib/utils/
+      ${CMAKE_SOURCE_DIR}/lib/sam/
+      ${CMAKE_SOURCE_DIR}/lib/compat/
+      ${CMAKE_SOURCE_DIR}/include/
+      ${CMAKE_SOURCE_DIR}/components_pc/        # doctest
+      ${CMAKE_SOURCE_DIR}/components_pc/libsmb2/include/   # asprintf.h on Windows
+      ${MBEDTLS_INCLUDE_DIR}
+  )
+  target_compile_definitions(${test} PRIVATE UNIT_TESTS)
+  target_link_libraries(${test} PRIVATE ${CRYPTO_LIBS} pthread)
+  if(WIN32)
+    target_link_libraries(${test} PRIVATE ws2_32 bcrypt)
+  endif()
+  add_test(NAME ${test} COMMAND ${test})
+endforeach()
+target_link_libraries(afp_protocol_live_tests PRIVATE afp_bridge)
+set_tests_properties(afp_protocol_live_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+
+# A host slot's AFP file system, in the same two ways.
+add_executable(afp_file_system_tests AFPFileSystemTests.cpp)
+add_executable(afp_file_system_live_tests AFPFileSystemLiveTests.cpp)
+foreach(test afp_file_system_tests afp_file_system_live_tests)
+  target_sources(${test} PRIVATE
+      ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFsAFP.cpp
+      ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFileAFP.cpp
+      ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFile.cpp
+      ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnFS.cpp
+      ${CMAKE_SOURCE_DIR}/lib/FileSystem/fnDirCache.cpp
+      ${CMAKE_SOURCE_DIR}/lib/afp/AFPClient.cpp
+      ${CMAKE_SOURCE_DIR}/lib/afp/AFPSession.cpp
+      ${CMAKE_SOURCE_DIR}/lib/afp/AFPFile.cpp
+      ${CMAKE_SOURCE_DIR}/lib/afp/AFPPath.cpp
+      ${CMAKE_SOURCE_DIR}/lib/utils/peoples_url_parser.cpp
+      ${CMAKE_SOURCE_DIR}/lib/utils/string_utils.cpp
+      ${CMAKE_SOURCE_DIR}/lib/utils/utils.cpp
+      ${CMAKE_SOURCE_DIR}/lib/utils/U8Char.cpp
+      ${CMAKE_SOURCE_DIR}/lib/utils/punycode.cpp
+      ${CMAKE_SOURCE_DIR}/lib/compat/compat_inet.c
+      ${CMAKE_SOURCE_DIR}/lib/compat/compat_gettimeofday.c
+  )
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    target_sources(${test} PRIVATE
+        ${CMAKE_SOURCE_DIR}/lib/compat/strlcpy.c
+        ${CMAKE_SOURCE_DIR}/lib/compat/strlcat.c
+    )
+  endif()
+  target_include_directories(${test} PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}
+      ${CMAKE_SOURCE_DIR}/lib/FileSystem/
+      ${CMAKE_SOURCE_DIR}/lib/afp/
+      ${CMAKE_SOURCE_DIR}/lib/utils/
+      ${CMAKE_SOURCE_DIR}/lib/sam/
+      ${CMAKE_SOURCE_DIR}/lib/compat/
+      ${CMAKE_SOURCE_DIR}/include/
+      ${CMAKE_SOURCE_DIR}/components_pc/        # doctest
+      ${CMAKE_SOURCE_DIR}/components_pc/libsmb2/include/   # asprintf.h on Windows
+      ${MBEDTLS_INCLUDE_DIR}
+  )
+  # BUILD_ATARI: fnio.h then uses FileHandler, not stdio
+  target_compile_definitions(${test} PRIVATE UNIT_TESTS BUILD_ATARI)
+  target_link_libraries(${test} PRIVATE ${CRYPTO_LIBS} pthread)
+  if(WIN32)
+    target_link_libraries(${test} PRIVATE ws2_32 bcrypt)
+  endif()
+  add_test(NAME ${test} COMMAND ${test})
+endforeach()
+target_link_libraries(afp_file_system_live_tests PRIVATE afp_bridge)
+set_tests_properties(afp_file_system_live_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
 
 # ------------------------------------------------------------------------------
 # Atari cassette rewind: record durations (lib/media/atari/casTape.h), and the
@@ -2706,6 +3080,18 @@ endif()
 
 add_test(NAME ical_protocol_tests COMMAND ical_protocol_tests)
 
+# libnfs's file position after reads that it splits up. NfsReadPositionFake.c
+# compiles libnfs.c itself, with the library's own settings.
+add_executable(nfs_read_position_tests NfsReadPositionTests.cpp NfsReadPositionFake.c)
+target_include_directories(nfs_read_position_tests PRIVATE
+    ${CMAKE_SOURCE_DIR}/components_pc/libnfs/lib/
+    ${CMAKE_SOURCE_DIR}/components_pc/   # doctest
+    $<TARGET_PROPERTY:nfs,INCLUDE_DIRECTORIES>
+)
+target_compile_definitions(nfs_read_position_tests PRIVATE $<TARGET_PROPERTY:nfs,COMPILE_DEFINITIONS>)
+target_link_libraries(nfs_read_position_tests PRIVATE nfs)
+add_test(NAME nfs_read_position_tests COMMAND nfs_read_position_tests)
+
 # ------------------------------------------------------------------------------
 # The N: SMB protocol (lib/network-protocol/SMB.cpp) and FileSystemSMB
 # (lib/FileSystem/fnFsSMB.cpp) against bad URLs and an unreachable server.
@@ -2762,6 +3148,21 @@ if(WIN32)
 endif()
 
 add_test(NAME smb_protocol_tests COMMAND smb_protocol_tests)
+
+# The same code removing folders, against a server faked in SmbRemoveTests.cpp.
+get_target_property(SMB_SOURCES smb_protocol_tests SOURCES)
+list(REMOVE_ITEM SMB_SOURCES SMBProtocolTests.cpp)
+add_executable(smb_remove_tests SmbRemoveTests.cpp ${SMB_SOURCES})
+target_include_directories(smb_remove_tests BEFORE PRIVATE
+    $<TARGET_PROPERTY:smb_protocol_tests,INCLUDE_DIRECTORIES>
+)
+target_compile_definitions(smb_remove_tests PRIVATE UNIT_TESTS)
+target_link_libraries(smb_remove_tests PRIVATE smb2 ${CRYPTO_LIBS})
+if(WIN32)
+  target_link_libraries(smb_remove_tests PRIVATE ws2_32 bcrypt)
+endif()
+
+add_test(NAME smb_remove_tests COMMAND smb_remove_tests)
 
 # ------------------------------------------------------------------------------
 # The N: TELNET protocol (lib/network-protocol/Telnet.cpp, on TCP.cpp) over the

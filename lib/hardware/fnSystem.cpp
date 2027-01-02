@@ -76,12 +76,8 @@
     #define TARGET_PLATFORM_NAME "IEC"
 #elif defined(BUILD_LYNX)
     #define TARGET_PLATFORM_NAME "LYNX"
-#elif defined(BUILD_S100)
-    #define TARGET_PLATFORM_NAME "S100"
 #elif defined(BUILD_RS232)
     #define TARGET_PLATFORM_NAME "RS232"
-#elif defined(BUILD_CX16)
-    #define TARGET_PLATFORM_NAME "CX16"
 #elif defined(BUILD_RC2014)
     #define TARGET_PLATFORM_NAME "RC2014"
 #elif defined(BUILD_COCO)
@@ -122,14 +118,14 @@ static void card_detect_intr_task(void *arg)
             int level = gpio_get_level(gpio_num);
 #endif
             if (card_detect_status == level) {
-                printf("SD Card detect ignored (debounce)\r\n");
+                Debug_printf("SD Card detect ignored (debounce)\r\n");
             }
             else if (level == 1) {
-                printf("SD Card Ejected, REBOOT!\r\n");
+                Debug_printf("SD Card Ejected, REBOOT!\r\n");
                 fnSystem.reboot();
             }
             else {
-                printf("SD Card Inserted\r\n");
+                Debug_printf("SD Card Inserted\r\n");
                 fnSDFAT.start();
             }
             card_detect_status = level;

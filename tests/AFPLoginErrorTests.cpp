@@ -3,9 +3,9 @@
 
 #include <cerrno>
 #include <cstdint>
-#include <cstring>
 #include <string>
 
+#include "AFPServerInfo.h"
 #include "AFPTestServer.h"
 
 extern "C" {
@@ -13,28 +13,11 @@ extern "C" {
 
 int helper_start(void);
 int helper_login_error(const char *host, int port);
+void helper_fail_allocation(int number);
+int helper_allocation_failed(void);
 }
 
 static const int loop_error = helper_start();
-
-// Where each part of a server's information starts.
-struct ServerInfoHeader
-{
-    u16be_t machine_type;
-    u16be_t versions;
-    u16be_t login_methods;
-    u16be_t icon;
-    u16be_t flags;
-} __attribute__((packed));
-
-// Follows the name of the server.
-struct ServerInfoOffsets
-{
-    u16be_t signature;
-    u16be_t addresses;
-    u16be_t directory_names;
-    u16be_t long_name;
-} __attribute__((packed));
 
 struct FakeServer
 {
@@ -44,41 +27,12 @@ struct FakeServer
     std::string login_method = "No User Authent";
 };
 
-static void add_pascal(ByteBuffer &data, const std::string &text)
-{
-    data.push_back(static_cast<uint8_t>(text.size()));
-    data.insert(data.end(), text.begin(), text.end());
-}
-
-static ByteBuffer server_info(const FakeServer &server)
-{
-    ServerInfoHeader header = {};
-    ServerInfoOffsets offsets = {};
-    ByteBuffer data(sizeof(header));
-    add_pascal(data, "A"); // One letter, as the offsets start at an even address.
-    const size_t offsets_at = data.size();
-    data.resize(offsets_at + sizeof(offsets));
-    header.machine_type = static_cast<uint16_t>(data.size());
-    add_pascal(data, "Fake");
-    header.versions = static_cast<uint16_t>(data.size());
-    data.push_back(1);
-    add_pascal(data, server.version);
-    header.login_methods = static_cast<uint16_t>(data.size());
-    data.push_back(1);
-    add_pascal(data, server.login_method);
-    offsets.signature = static_cast<uint16_t>(data.size());
-    data.resize(data.size() + 16);
-    std::memcpy(data.data(), &header, sizeof(header));
-    std::memcpy(data.data() + offsets_at, &offsets, sizeof(offsets));
-    return data;
-}
-
 static DSIReply answer_request(const DSIRequest &request, const FakeServer &server)
 {
     if (request.header.command == DSI_DSICommand) return {server.login_result, {}};
     if (request.header.command != DSI_DSIGetStatus) return {kFPNoErr, {}};
     if (server.status_result != kFPNoErr) return {server.status_result, {}};
-    return {kFPNoErr, server_info(server)};
+    return {kFPNoErr, server_info(server.version, server.login_method)};
 }
 
 static int login_error(const FakeServer &server)
@@ -139,4 +93,18 @@ TEST_CASE("a server with no version or login method in common is an unsupported 
     FakeServer other_method;
     other_method.login_method = "Client Krb v2";
     CHECK(login_error(other_method) == EPROTONOSUPPORT);
+}
+
+// Whether everything is freed shows only under LeakSanitizer.
+TEST_CASE("running out of memory for a server is not a crash")
+{
+    // The server and its two buffers, for the status and again for the login.
+    for (int number = 1; number <= 6; number++)
+    {
+        CAPTURE(number);
+        helper_fail_allocation(number);
+        CHECK(login_error(FakeServer()) == ENOMEM);
+        CHECK(helper_allocation_failed());
+        helper_fail_allocation(0);
+    }
 }
